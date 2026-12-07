@@ -933,6 +933,10 @@ CSS = """
   .ports a { color: var(--accent); text-decoration: none; }
   .ports a:hover { text-decoration: underline; }
   .locbtn { padding: 3px 8px; font-size: 12px; }
+  .editable { cursor: pointer; border-radius: 4px; padding: 0 2px; margin: 0 -2px; }
+  .editable:hover { background: var(--surface); text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+  .editable:hover::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 5px; vertical-align: -1px; background: var(--faint); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); mask-size: contain; mask-repeat: no-repeat; }
+  .editbtns { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
   input[type=text], select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 13px; }
   .legend { padding: 0 24px 8px; font-size: 13px; color: var(--ports); }
   .legend .dot { margin: 0 5px 0 14px; }
@@ -1030,7 +1034,7 @@ __THEME_BOOT__
   <span id="showing" class="sub"></span>
 </div>
 <table>
-  <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="location">Location<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th><th></th></tr></thead>
+  <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="location">Location<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <script>
@@ -1166,22 +1170,18 @@ function rowHtml(d, i) {
   return "<tr" + attrs + (d.online ? "" : ' class="off-row"') + ">" +
     "<td><span class='dot " + (d.online ? "on" : "off") + "'></span>" + (d.online ? "Online" : "Offline") + "</td>" +
     "<td class='mono'>" + esc(d.ip) + "</td>" +
-    '<td id="name-' + i + '"><strong>' + esc(d.name) + "</strong>" + badge + host + "</td>" +
-    '<td id="class-' + i + '">' + esc(d.class) + '<div class="small">' + esc(d.guess_reason || "") + "</div></td>" +
+    '<td id="name-' + i + '"><span class="editable" title="Click to edit name and type" onclick="editRow(' + i + ')"><strong>' + esc(d.name) + "</strong></span>" + badge + host + "</td>" +
+    '<td id="class-' + i + '"><span class="editable" title="Click to edit name and type" onclick="editRow(' + i + ')">' + esc(d.class) + '</span><div class="small">' + esc(d.guess_reason || "") + "</div></td>" +
     '<td id="loc-' + i + '">' + locHtml(d, i) + "</td>" +
     '<td class="ports">' + ports + "</td>" +
     "<td class='mono'>" + esc(d.mac) + "</td>" +
     "<td>" + esc(d.vendor || "-") + "</td>" +
     "<td>" + fmt(d.first_seen) + "</td>" +
-    "<td>" + fmt(d.last_seen) + "</td>" +
-    '<td id="act-' + i + '"><button class="secondary" onclick="editRow(' + i + ')">Edit</button>' +
-    (d.customised ? ' <button class="secondary" onclick="revertRow(' + i + ')">Revert</button>' : "") + "</td></tr>";
+    "<td>" + fmt(d.last_seen) + "</td></tr>";
 }
 function locHtml(d, i) {
-  const txt = d.location ? esc(d.location) : '<span class="small">-</span>';
-  return txt +
-    ' <button class="secondary locbtn" onclick="editLocation(' + i + ')">Edit</button>' +
-    (d.location ? ' <button class="secondary locbtn" onclick="clearLocation(' + i + ')">Clear</button>' : "");
+  const inner = d.location ? esc(d.location) : '<span class="small">-</span>';
+  return '<span class="editable" title="Click to edit location" onclick="editLocation(' + i + ')">' + inner + "</span>";
 }
 function editLocation(i) {
   if (editing >= 0) return;  // another edit is open; the refresh guard owns the table
@@ -1189,8 +1189,9 @@ function editLocation(i) {
   editing = i;
   document.getElementById("loc-" + i).innerHTML =
     '<input type="text" id="edit-loc-' + i + '" value="' + escAttr(d.location || "") + '" maxlength="64" size="12" placeholder="e.g. Living Room">' +
-    ' <button class="locbtn" onclick="saveLocation(' + i + ')">Save</button>' +
-    ' <button class="secondary locbtn" onclick="cancelEdit()">Cancel</button>';
+    '<div class="editbtns"><button class="locbtn" onclick="saveLocation(' + i + ')">Save</button>' +
+    ' <button class="secondary locbtn" onclick="cancelEdit()">Cancel</button>' +
+    (d.location ? ' <button class="secondary locbtn" onclick="clearLocation(' + i + ')">Clear</button>' : "") + "</div>";
   const inp = document.getElementById("edit-loc-" + i);
   inp.focus();
   inp.select();
@@ -1204,10 +1205,10 @@ async function saveLocation(i) {
   refresh();
 }
 async function clearLocation(i) {
-  if (editing >= 0) return;
   const d = devices[i];
   await fetch("/api/device/location", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mac: d.mac, location: "" }) });
+  editing = -1;
   refresh();
 }
 function editRow(i) {
@@ -1215,12 +1216,16 @@ function editRow(i) {
   const d = devices[i];
   editing = i;
   document.getElementById("name-" + i).innerHTML =
-    '<input type="text" id="edit-name-' + i + '" value="' + esc(d.name) + '" maxlength="64" size="18">';
+    '<input type="text" id="edit-name-' + i + '" value="' + escAttr(d.name) + '" maxlength="64" size="18">';
   document.getElementById("class-" + i).innerHTML =
     '<select id="edit-class-' + i + '">' + CLASSES.map(c =>
-      "<option" + (c === d.class ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>";
-  document.getElementById("act-" + i).innerHTML =
-    '<button onclick="saveRow(' + i + ')">Save</button> <button class="secondary" onclick="cancelEdit()">Cancel</button>';
+      "<option" + (c === d.class ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>" +
+    '<div class="editbtns"><button class="locbtn" onclick="saveRow(' + i + ')">Save</button>' +
+    ' <button class="secondary locbtn" onclick="cancelEdit()">Cancel</button>' +
+    (d.customised ? ' <button class="secondary locbtn" onclick="revertRow(' + i + ')">Revert</button>' : "") + "</div>";
+  const inp = document.getElementById("edit-name-" + i);
+  inp.focus();
+  inp.select();
 }
 async function saveRow(i) {
   const d = devices[i];
@@ -1237,10 +1242,10 @@ function cancelEdit() {
   refresh();
 }
 async function revertRow(i) {
-  if (editing >= 0) return;  // an edit is open; let it finish first
   const d = devices[i];
   await fetch("/api/device/reset", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mac: d.mac }) });
+  editing = -1;
   refresh();
 }
 async function scanNow() {

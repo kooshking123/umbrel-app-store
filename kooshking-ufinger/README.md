@@ -22,10 +22,11 @@ Pages:
   (HTTP, HTTPS and Synology DSM) are clickable links that open the
   device's web UI in a new browser tab. Columns are sortable (click a
   header) and the table can be filtered by free-text search (which also
-  matches the location text), device type and status. Devices can be
-  renamed and reclassified inline, and given a free-text location;
-  edits are keyed by MAC, persist across scans and restarts, and can be
-  reverted/cleared.
+  matches the location text), device type and status. The table is
+  decluttered: data cells show data only, and clicking a device's
+  name, class or location opens its inline editor (Save/Cancel, plus
+  Revert/Clear where they apply); edits are keyed by MAC, persist
+  across scans and restarts.
 - `/map` — server-rendered SVG network map: gateway in the centre,
   devices grouped and colour-coded by class around it. Panels are sized
   to fit full device names and auto-decluttered so they never overlap;
@@ -41,11 +42,11 @@ folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.4` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.5` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.4 .
+docker build -t ufinger:1.0.5 .
 ```
 
 ## Configuration (environment variables)
