@@ -1,0 +1,17 @@
+# Build-context exclusions for the OnlineWiki Umbrel image.
+# The context is a checkout of the OnlineWiki repo plus the packaging
+# files from this folder (Dockerfile, entrypoint.sh, .dockerignore).
+.git
+node_modules
+data
+logs
+.env
+.env.example
+.trae
+_*.js
+test_*.js
+*.cmd
+*.md
+Dockerfile
+.dockerignore
+docker-compose.yml

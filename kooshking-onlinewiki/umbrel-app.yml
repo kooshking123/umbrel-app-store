@@ -1,0 +1,50 @@
+manifestVersion: 1
+id: kooshking-onlinewiki
+category: files
+name: OnlineWiki
+version: "1.0.0"
+tagline: A lightweight self-hosted wiki with WYSIWYG editing and flat-file storage
+icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-onlinewiki/icon.png
+description: >-
+  OnlineWiki is a lightweight, self-hosted collaborative wiki (David's own
+  OnlineWiki project, packaged for Umbrel). Pages are written in a TinyMCE
+  WYSIWYG editor and stored as flat JSON files - there is no database to
+  run, back up or migrate. It supports document uploads with a folder
+  hierarchy, live search, per-user light/dark themes and role-based
+  access (reader / editor / administrator).
+
+
+  On first run, sign in with the local administrator account: username
+  wikiadmin, with the password shown in this app's credentials in the
+  Umbrel dashboard. Umbrel derives that password on this device from its
+  per-app seed; it is not stored in this app store repository. LDAP /
+  Active Directory sign-in is not configured in this package; extra
+  local users can be created afterwards under Admin > Users.
+
+
+  All wiki state (pages, uploads, avatars, sessions, user accounts and
+  settings) lives in a single folder inside the app's data directory,
+  with operational logs in a second folder, so backing up the app data
+  folder backs up the whole wiki.
+developer: kooshking
+website: https://github.com/kooshking123/OnlineWiki
+dependencies: []
+repo: https://github.com/kooshking123/OnlineWiki
+support: https://github.com/kooshking123/OnlineWiki/issues
+port: 8090
+path: ""
+defaultUsername: "wikiadmin"
+defaultPassword: ""
+deterministicPassword: true
+torOnly: false
+submitter: kooshking
+submission: https://github.com/kooshking123/umbrel-app-store
+releaseNotes: >-
+  1.0.0: initial Umbrel packaging of OnlineWiki (upstream
+  kooshking123/OnlineWiki main @ 4f50916). WYSIWYG wiki with flat-file
+  storage - no database and no Redis required; sessions use the
+  built-in file store. Local admin sign-in with a device-derived
+  password (LDAP disabled); wiki data and logs persist in the app
+  data folder. The image is served by the local registry on the
+  Umbrel - see the app README in this repository for details.
+gallery: []

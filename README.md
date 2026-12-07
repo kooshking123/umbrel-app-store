@@ -1,16 +1,17 @@
 # Kooshking Umbrel Community App Store
 
-A community Umbrel app store. It currently ships two apps:
+A community Umbrel app store. It currently ships three apps:
 
 - **TeslaMate** (`kooshking-teslamate`) — one-click TeslaMate for Umbrel.
 - **uFinger** (`kooshking-ufinger`) — a tiny Fing-like scanner for your local network.
+- **OnlineWiki** (`kooshking-onlinewiki`) — a lightweight self-hosted wiki with WYSIWYG editing and flat-file storage.
 
 ## Add this store to Umbrel
 
 1. Open the **App Store** in umbrelOS.
 2. Click the **⋯** menu (top right) → **Community App Stores**.
 3. Add the store URL: `https://github.com/kooshking123/umbrel-app-store`
-4. Open the **Kooshking** store and install the app you want (TeslaMate or uFinger).
+4. Open the **Kooshking** store and install the app you want (TeslaMate, uFinger or OnlineWiki).
 
 Community app stores are not verified or vetted by the Umbrel team.
 Review the source in this repository before installing, as with any
@@ -228,3 +229,78 @@ docker push localhost:5000/ufinger:1.0.3
 ```
 
 then install (or reinstall) the app from the dashboard.
+
+## OnlineWiki (`kooshking-onlinewiki`)
+
+**A lightweight self-hosted wiki with WYSIWYG editing and flat-file
+storage, running on your Umbrel.** OnlineWiki is David's own wiki
+project (https://github.com/kooshking123/OnlineWiki); this repository
+only packages it for Umbrel. Pages are written in a TinyMCE WYSIWYG
+editor and stored as flat JSON files — there is no database to run or
+back up, and no Redis is needed, because sessions use the app's
+built-in file store.
+
+Key features:
+
+- WYSIWYG page editing (TinyMCE 7) with page hierarchy, tags and
+  duplicate-title guards.
+- Document uploads with a real folder hierarchy, plus orphan/dangling
+  upload detection and repair.
+- Role-based access (reader / editor / administrator), per-user
+  light/dark theme, custom site logo and site settings.
+- Live search across pages and uploads.
+
+### Installing OnlineWiki
+
+Add this store to Umbrel as described above, then install
+**OnlineWiki** from the Kooshking store; it is served through Umbrel's
+app proxy on port 8090.
+
+**First sign-in:** use the local administrator account — username
+`wikiadmin`, with the password shown in the app's credentials in the
+Umbrel dashboard. Umbrel derives that password on your device from its
+per-app seed; it is not stored in this repository. (The account is not
+called `admin` because OnlineWiki refuses to start in production mode
+with the literal default `admin`/`admin` credentials.) LDAP / Active
+Directory sign-in is not configured in this package; extra local users
+can be created afterwards under Admin → Users. The session secret is
+likewise derived on the device (see the app folder's `exports.sh`) —
+no secret of any kind is stored in this repository.
+
+**Where the data lives:** everything persistent sits in the app's
+Umbrel data directory — `data/` holds the whole wiki (pages, uploads,
+avatars, sessions, `users.json`, `settings.json`) and `logs/` holds
+the rotated system and audit logs. Uninstalling the app removes its
+data directory, so copy `data/` first if you want to keep the wiki.
+
+One packaging note: the app's Docker image is **not** published to a
+public registry. Because umbreld pulls every image from a registry at
+install time, the image is served by a small registry container
+running on the Umbrel itself, and the app's compose file references
+it as `localhost:5000/onlinewiki:1.0.0`. The image is built from the
+OnlineWiki source repository (this store folder holds only the
+packaging: `Dockerfile`, `entrypoint.sh`, `.dockerignore`,
+`docker-compose.yml`, `exports.sh`, `umbrel-app.yml`). On the author's
+Umbrel the registry (container `local-registry`, data in the
+`local-registry-data` volume) is already running with the image
+pushed, so installing from the store just works. To recreate the
+setup on a fresh Umbrel, start the registry, check out the OnlineWiki
+source, copy the packaging files into its root, then build and push:
+
+```bash
+docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
+git clone https://github.com/kooshking123/OnlineWiki.git
+cd OnlineWiki
+cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/Dockerfile .
+cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/entrypoint.sh .
+cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/.dockerignore .
+docker build -t onlinewiki:1.0.0 .
+docker tag onlinewiki:1.0.0 localhost:5000/onlinewiki:1.0.0
+docker push localhost:5000/onlinewiki:1.0.0
+```
+
+then install (or reinstall) the app from the dashboard. (The 1.0.0
+package was built from OnlineWiki `main` @
+`4f509168e0b48a5295a2609433fcc549176efac8`.) An app icon in the
+store's shared theme style is being prepared separately and will be
+added to the app folder as `icon.png`.

@@ -1,0 +1,57 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: kooshking-onlinewiki_web_1
+      APP_PORT: 3000
+
+  web:
+    # NOTE: the image is not published to a public registry. umbreld pulls
+    # every image at install time, so the image is served by a small
+    # registry container running on the Umbrel itself (name: local-registry,
+    # 127.0.0.1:5000, data volume: local-registry-data). To recreate it:
+    #   docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
+    # The image is built from a checkout of the OnlineWiki repo with this
+    # folder's Dockerfile, entrypoint.sh and .dockerignore copied into its
+    # root (see README.md in this folder), then:
+    #   docker build -t onlinewiki:1.0.0 .
+    #   docker tag onlinewiki:1.0.0 localhost:5000/onlinewiki:1.0.0
+    #   docker push localhost:5000/onlinewiki:1.0.0
+    # (the registry must be up before building/pushing and before install.)
+    image: localhost:5000/onlinewiki:1.0.0
+    restart: unless-stopped
+    environment:
+      # Not "production": in production mode OnlineWiki marks its
+      # session cookie Secure, which browsers refuse to send over
+      # Umbrel's plain-HTTP LAN access, so sign-in would never stick
+      # (verified in testing). "umbrel" keeps generic error pages and
+      # the app otherwise behaves as packaged; the session secret and
+      # admin password below are strong device-derived values, so the
+      # production startup guard's purpose is preserved.
+      - NODE_ENV=umbrel
+      - PORT=3000
+      - TZ=Asia/Singapore
+      # All persistent state lives in DATA_DIR (a single folder: pages,
+      # uploads, avatars, sessions, users.json, settings.json). Logs are
+      # kept separate in LOG_DIR. SESSION_MODE=single uses the built-in
+      # file session store inside DATA_DIR — no Redis needed.
+      - DATA_DIR=/data
+      - LOG_DIR=/logs
+      - SESSION_MODE=single
+      # Derived on this device by exports.sh from Umbrel's per-app seed;
+      # never stored in this repository.
+      - SESSION_SECRET=${APP_KOOSHKING_ONLINEWIKI_SESSION_SECRET}
+      # Local administrator (fallback login; LDAP is not configured in
+      # this package). The password is Umbrel's deterministic per-app
+      # password — the same value the dashboard shows in this app's
+      # credentials (the manifest sets deterministicPassword: true).
+      # NOTE: the username must not be the literal "admin": OnlineWiki
+      # refuses to start in production with the default admin/admin
+      # credentials, so the account is named "wikiadmin".
+      - LOCAL_ADMIN_USERNAME=wikiadmin
+      - LOCAL_ADMIN_PASSWORD=${APP_PASSWORD}
+      - LOCAL_ADMIN_DISPLAY_NAME=Wiki Admin
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - ${APP_DATA_DIR}/logs:/logs
