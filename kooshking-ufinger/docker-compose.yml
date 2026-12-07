@@ -2,12 +2,16 @@ version: "3.7"
 
 services:
   server:
-    # NOTE: the image is built locally on David's Umbrel and tagged
-    # ufinger:1.0.0 (it is not published to a public registry):
+    # NOTE: the image is not published to a public registry. umbreld pulls
+    # every image at install time, so the image is served by a small
+    # registry container running on the Umbrel itself (name: local-registry,
+    # 127.0.0.1:5000, data volume: local-registry-data). To recreate it:
+    #   docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
     #   docker build -t ufinger:1.0.0 .
-    # inside this app folder. The image must exist on the Umbrel before
-    # installing, or the install will fail trying to pull it.
-    image: ufinger:1.0.0
+    #   docker tag ufinger:1.0.0 localhost:5000/ufinger:1.0.0
+    #   docker push localhost:5000/ufinger:1.0.0
+    # (build/tag/push run inside this app folder; the registry must be up.)
+    image: localhost:5000/ufinger:1.0.0
     restart: on-failure
     # Host networking + NET_RAW are required for ARP scanning of the LAN.
     network_mode: host
