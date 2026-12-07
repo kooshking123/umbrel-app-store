@@ -19,6 +19,8 @@ community store.
 
 ## TeslaMate (`kooshking-teslamate`)
 
+<img src="kooshking-teslamate/icon.png" alt="TeslaMate app icon" width="160">
+
 **One-click TeslaMate for Umbrel.** If you run umbrelOS and drive a Tesla,
 this is the no-Docker-Compose route: add the store once, install from the
 Umbrel dashboard, and you get the full TeslaMate stack — TeslaMate,
@@ -32,8 +34,6 @@ dashboards for efficiency, battery degradation, charging cost and vampire
 drain. This repository only *packages* TeslaMate for Umbrel; TeslaMate itself
 is by teslamate-org and is licensed AGPL-3.0
 (see https://github.com/teslamate-org/teslamate).
-
-![TeslaMate app icon](kooshking-teslamate/icon.png)
 
 ### First run
 
@@ -176,6 +176,8 @@ The app icon is the Model 3 outline logo, kept as `icon.png` in the app folder
 
 ## uFinger (`kooshking-ufinger`)
 
+<img src="kooshking-ufinger/icon.png" alt="uFinger app icon" width="160">
+
 **A tiny Fing-like scanner for your local network, running on your Umbrel.**
 uFinger sweeps the LAN with ARP requests to discover every connected
 device, then identifies each one purely from on-device signals — MAC
@@ -202,8 +204,6 @@ Key features:
   runs with host networking and the `NET_RAW` capability, which ARP
   scanning requires.
 
-![uFinger app icon](kooshking-ufinger/icon.png)
-
 ### Installing uFinger
 
 Add this store to Umbrel as described above, then install **uFinger**
@@ -213,7 +213,7 @@ One packaging note: the app's Docker image is **not** published to a
 public registry. Because umbreld pulls every image from a registry at
 install time, the image is served by a small registry container
 running on the Umbrel itself, and the app's compose file references
-it as `localhost:5000/ufinger:1.0.3`. On the author's Umbrel that
+it as `localhost:5000/ufinger:1.0.4`. On the author's Umbrel that
 registry (container `local-registry`, data in the
 `local-registry-data` volume) is already running with the image
 pushed, so installing from the store just works. To recreate the
@@ -223,14 +223,16 @@ image from this repository's app folder on the Umbrel:
 ```bash
 docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
 cd ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-ufinger
-docker build -t ufinger:1.0.3 .
-docker tag ufinger:1.0.3 localhost:5000/ufinger:1.0.3
-docker push localhost:5000/ufinger:1.0.3
+docker build -t ufinger:1.0.4 .
+docker tag ufinger:1.0.4 localhost:5000/ufinger:1.0.4
+docker push localhost:5000/ufinger:1.0.4
 ```
 
 then install (or reinstall) the app from the dashboard.
 
 ## OnlineWiki (`kooshking-onlinewiki`)
+
+<img src="kooshking-onlinewiki/icon.png" alt="OnlineWiki app icon" width="160">
 
 **A lightweight self-hosted wiki with WYSIWYG editing and flat-file
 storage, running on your Umbrel.** OnlineWiki is David's own wiki
@@ -301,6 +303,7 @@ docker push localhost:5000/onlinewiki:1.0.0
 
 then install (or reinstall) the app from the dashboard. (The 1.0.0
 package was built from OnlineWiki `main` @
-`4f509168e0b48a5295a2609433fcc549176efac8`.) An app icon in the
-store's shared theme style is being prepared separately and will be
-added to the app folder as `icon.png`.
+`4f509168e0b48a5295a2609433fcc549176efac8`.) The app icon is the
+open-book logo in the store's shared neon theme style, kept as
+`icon.png` in the app folder (`kooshking-onlinewiki/icon.png`) and
+referenced from the app manifest.
