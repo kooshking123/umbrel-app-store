@@ -60,7 +60,7 @@ Uninstalling the app removes its data directory, so take a copy of
 ## Image
 
 The Umbrel app references a locally built image,
-`localhost:5000/onlinewiki:1.0.0` — it is not published to a public
+`localhost:5000/onlinewiki:1.0.1` — it is not published to a public
 registry. Because umbreld pulls every image from a registry at install
 time, the image is served by a small registry container running on the
 Umbrel itself (container `local-registry`, `127.0.0.1:5000`, data in
@@ -72,8 +72,8 @@ The image is built from the OnlineWiki source repository (this folder
 only holds the packaging). To rebuild it on the Umbrel:
 
 ```bash
-# 1. Check out the app source (the 1.0.0 package was built from
-#    main @ 4f509168e0b48a5295a2609433fcc549176efac8)
+# 1. Check out the app source (the 1.0.1 package was built from
+#    main @ d3fa3850d8ea410ee0f3067c4c8749549f1605a5)
 git clone https://github.com/kooshking123/OnlineWiki.git
 cd OnlineWiki
 
@@ -83,9 +83,9 @@ cp <path-to>/kooshking-onlinewiki/entrypoint.sh .
 cp <path-to>/kooshking-onlinewiki/.dockerignore .
 
 # 3. Build, tag and push to the local registry
-docker build -t onlinewiki:1.0.0 .
-docker tag onlinewiki:1.0.0 localhost:5000/onlinewiki:1.0.0
-docker push localhost:5000/onlinewiki:1.0.0
+docker build -t onlinewiki:1.0.1 .
+docker tag onlinewiki:1.0.1 localhost:5000/onlinewiki:1.0.1
+docker push localhost:5000/onlinewiki:1.0.1
 ```
 
 then install (or reinstall) the app from the dashboard.

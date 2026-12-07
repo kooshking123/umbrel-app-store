@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-onlinewiki
 category: files
 name: OnlineWiki
-version: "1.0.0"
+version: "1.0.1"
 tagline: A lightweight self-hosted wiki with WYSIWYG editing and flat-file storage
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-onlinewiki/icon.png
 description: >-
@@ -40,6 +40,11 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.1: updates the bundled OnlineWiki to upstream main @ d3fa385
+  (fix(roles): restrict Documents manager to editors and admins - the
+  sidebar link is hidden from readers and the editor role is enforced
+  on all upload-related APIs). No packaging changes.
+
   1.0.0: initial Umbrel packaging of OnlineWiki (upstream
   kooshking123/OnlineWiki main @ 4f50916). WYSIWYG wiki with flat-file
   storage - no database and no Redis required; sessions use the

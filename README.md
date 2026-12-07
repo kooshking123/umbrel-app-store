@@ -279,7 +279,7 @@ One packaging note: the app's Docker image is **not** published to a
 public registry. Because umbreld pulls every image from a registry at
 install time, the image is served by a small registry container
 running on the Umbrel itself, and the app's compose file references
-it as `localhost:5000/onlinewiki:1.0.0`. The image is built from the
+it as `localhost:5000/onlinewiki:1.0.1`. The image is built from the
 OnlineWiki source repository (this store folder holds only the
 packaging: `Dockerfile`, `entrypoint.sh`, `.dockerignore`,
 `docker-compose.yml`, `exports.sh`, `umbrel-app.yml`). On the author's
@@ -296,14 +296,14 @@ cd OnlineWiki
 cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/Dockerfile .
 cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/entrypoint.sh .
 cp ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-onlinewiki/.dockerignore .
-docker build -t onlinewiki:1.0.0 .
-docker tag onlinewiki:1.0.0 localhost:5000/onlinewiki:1.0.0
-docker push localhost:5000/onlinewiki:1.0.0
+docker build -t onlinewiki:1.0.1 .
+docker tag onlinewiki:1.0.1 localhost:5000/onlinewiki:1.0.1
+docker push localhost:5000/onlinewiki:1.0.1
 ```
 
-then install (or reinstall) the app from the dashboard. (The 1.0.0
+then install (or reinstall) the app from the dashboard. (The 1.0.1
 package was built from OnlineWiki `main` @
-`4f509168e0b48a5295a2609433fcc549176efac8`.) The app icon is the
+`d3fa3850d8ea410ee0f3067c4c8749549f1605a5`.) The app icon is the
 open-book logo in the store's shared neon theme style, kept as
 `icon.png` in the app folder (`kooshking-onlinewiki/icon.png`) and
 referenced from the app manifest.

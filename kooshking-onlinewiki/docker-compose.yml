@@ -15,11 +15,11 @@ services:
     # The image is built from a checkout of the OnlineWiki repo with this
     # folder's Dockerfile, entrypoint.sh and .dockerignore copied into its
     # root (see README.md in this folder), then:
-    #   docker build -t onlinewiki:1.0.0 .
-    #   docker tag onlinewiki:1.0.0 localhost:5000/onlinewiki:1.0.0
-    #   docker push localhost:5000/onlinewiki:1.0.0
+    #   docker build -t onlinewiki:1.0.1 .
+    #   docker tag onlinewiki:1.0.1 localhost:5000/onlinewiki:1.0.1
+    #   docker push localhost:5000/onlinewiki:1.0.1
     # (the registry must be up before building/pushing and before install.)
-    image: localhost:5000/onlinewiki:1.0.0
+    image: localhost:5000/onlinewiki:1.0.1
     restart: unless-stopped
     environment:
       # Not "production": in production mode OnlineWiki marks its
