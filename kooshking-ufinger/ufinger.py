@@ -66,6 +66,7 @@ scan_lock = threading.Lock()
 state = {
     "devices": {},      # mac -> record dict
     "positions": {},    # mac -> [x, y] user-arranged network map positions
+    "locations": [],    # known location vocabulary, in first-seen order
     "last_scan": None,  # epoch seconds
     "scanning": False,
     "gateway_ip": None,
@@ -709,8 +710,27 @@ def save_state():
     tmp = DB_PATH + ".tmp"
     with open(tmp, "w") as fh:
         json.dump({"devices": state["devices"], "positions": state["positions"],
+                   "locations": state["locations"],
                    "last_scan": state["last_scan"]}, fh, indent=1)
     os.replace(tmp, DB_PATH)
+
+
+def register_location(raw):
+    """Canonicalise a raw location string against the vocabulary.
+
+    Returns the value to store on the device ("" for empty input). A
+    value that is not yet in the vocabulary - compared case-insensitively
+    after trimming - is appended to it, keeping the capitalisation first
+    seen. Caller must hold state_lock.
+    """
+    loc = (raw or "").strip()[:64]
+    if not loc:
+        return ""
+    for existing in state["locations"]:
+        if existing.lower() == loc.lower():
+            return existing
+    state["locations"].append(loc)
+    return loc
 
 
 def load_state():
@@ -727,6 +747,25 @@ def load_state():
                     except (TypeError, ValueError):
                         pass
             state["last_scan"] = data.get("last_scan")
+            # Location vocabulary: the stored list first (in its saved
+            # order), then any in-use device locations not yet in it -
+            # this seeds the vocabulary for data files written before
+            # the vocabulary existed. Dedupe is case-insensitive and
+            # keeps the first-seen capitalisation.
+            vocab = []
+            seen = set()
+            for loc in (data.get("locations") or []):
+                if isinstance(loc, str):
+                    loc = loc.strip()
+                    if loc and loc.lower() not in seen:
+                        seen.add(loc.lower())
+                        vocab.append(loc)
+            for rec in state["devices"].values():
+                loc = (rec.get("custom_location") or "").strip()
+                if loc and loc.lower() not in seen:
+                    seen.add(loc.lower())
+                    vocab.append(loc)
+            state["locations"] = vocab
             for rec in state["devices"].values():
                 rec["online"] = False
     except (OSError, ValueError):
@@ -1037,8 +1076,10 @@ __THEME_BOOT__
   <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="location">Location<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
+<datalist id="loc-list"></datalist>
 <script>
 const CLASSES = __CLASSES__;
+let locations = __LOCATIONS__;
 function fmt(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "-"; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
 function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
@@ -1106,6 +1147,7 @@ async function refresh() {
   const r = await fetch("/api/devices");
   const data = await r.json();
   devices = data.devices;
+  if (Array.isArray(data.locations)) locations = data.locations;
   document.getElementById("counts").textContent =
     data.count_online + " online / " + data.count_total + " known devices";
   document.getElementById("lastscan").textContent =
@@ -1114,8 +1156,13 @@ async function refresh() {
   document.getElementById("scanbtn").disabled = data.scanning;
   renderRows();
 }
+function renderLocOptions() {
+  document.getElementById("loc-list").innerHTML =
+    locations.map(l => '<option value="' + escAttr(l) + '"></option>').join("");
+}
 function renderRows() {
   document.getElementById("rows").innerHTML = devices.map((d, i) => rowHtml(d, i)).join("");
+  renderLocOptions();
   rebuildTypeOptions();
   applySortFilter();
 }
@@ -1188,7 +1235,7 @@ function editLocation(i) {
   const d = devices[i];
   editing = i;
   document.getElementById("loc-" + i).innerHTML =
-    '<input type="text" id="edit-loc-' + i + '" value="' + escAttr(d.location || "") + '" maxlength="64" size="12" placeholder="e.g. Living Room">' +
+    '<input type="text" id="edit-loc-' + i + '" list="loc-list" value="' + escAttr(d.location || "") + '" maxlength="64" size="12" placeholder="Pick or type a location">' +
     '<div class="editbtns"><button class="locbtn" onclick="saveLocation(' + i + ')">Save</button>' +
     ' <button class="secondary locbtn" onclick="cancelEdit()">Cancel</button>' +
     (d.location ? ' <button class="secondary locbtn" onclick="clearLocation(' + i + ')">Clear</button>' : "") + "</div>";
@@ -1556,8 +1603,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):
+            with state_lock:
+                locs = list(state["locations"])
             page = (LIST_PAGE.replace("__CSS__", CSS)
                     .replace("__CLASSES__", json.dumps(CLASSES))
+                    .replace("__LOCATIONS__", json.dumps(locs))
                     .replace("__THEME_BOOT__", THEME_BOOT)
                     .replace("__THEME_CONTROL__", THEME_CONTROL)
                     .replace("__THEME_JS__", THEME_JS))
@@ -1574,6 +1624,7 @@ class Handler(BaseHTTPRequestHandler):
                     "count_online": sum(1 for d in devices if d["online"]),
                     "count_total": len(devices),
                     "devices": devices,
+                    "locations": list(state["locations"]),
                 }
             self._json(payload)
         else:
@@ -1620,9 +1671,15 @@ class Handler(BaseHTTPRequestHandler):
                 if rec is None:
                     self._json({"ok": False, "error": "unknown device"}, 404)
                     return
-                rec["custom_location"] = location or None
+                if location:
+                    # Adds the value to the persisted vocabulary when it
+                    # is new; clearing a device never removes vocabulary.
+                    rec["custom_location"] = register_location(location)
+                else:
+                    rec["custom_location"] = None
                 save_state()
-            self._json({"ok": True})
+                locations = list(state["locations"])
+            self._json({"ok": True, "locations": locations})
         elif self.path == "/api/device/position":
             body = self._read_json()
             mac = (body.get("mac") or "").lower()

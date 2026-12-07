@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.5"
+version: "1.0.6"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -21,8 +21,10 @@ description: >-
   status. Web ports (HTTP/HTTPS and Synology DSM) are clickable links
   that open the device's web UI in a new tab. Every device can be
   renamed and reclassified (click its name or type in the table to
-  edit), and given a free-text location
-  (e.g. "Living Room"); your edits are
+  edit), and given a location
+  (e.g. "Living Room") - the location editor offers the locations
+  already in use to pick from, or you can type a new one to add it to
+  the list; your edits are
   stored by MAC address and are never overwritten by later scans, and you
   can revert a device to its auto guess at any time. A second page draws a
   network map: your gateway in the centre, devices grouped and
@@ -50,6 +52,11 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.6: the Location editor is now a combobox - it offers the
+  locations already in use (Living Room, Study Room, ...) to pick
+  from, and typing a new one adds it to the list for next time. The
+  list is remembered even when no device currently uses a location,
+  and clearing a device's location does not remove it from the list.
   1.0.5: the device table is decluttered - the always-visible Edit,
   Clear and Revert buttons are gone, so data cells show clean data
   only. Click a device's name, type or location to open its editor

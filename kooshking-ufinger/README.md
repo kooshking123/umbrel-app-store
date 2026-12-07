@@ -25,7 +25,9 @@ Pages:
   matches the location text), device type and status. The table is
   decluttered: data cells show data only, and clicking a device's
   name, class or location opens its inline editor (Save/Cancel, plus
-  Revert/Clear where they apply); edits are keyed by MAC, persist
+  Revert/Clear where they apply); the location editor is a combobox -
+  pick a location already in use or type a new one to add it to the
+  remembered list. Edits are keyed by MAC, persist
   across scans and restarts.
 - `/map` — server-rendered SVG network map: gateway in the centre,
   devices grouped and colour-coded by class around it. Panels are sized
@@ -42,11 +44,11 @@ folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.5` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.6` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.5 .
+docker build -t ufinger:1.0.6 .
 ```
 
 ## Configuration (environment variables)
