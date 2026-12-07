@@ -2,6 +2,20 @@
 
 A community Umbrel app store. It currently ships two apps:
 
+- **TeslaMate** (`kooshking-teslamate`) — one-click TeslaMate for Umbrel.
+- **uFinger** (`kooshking-ufinger`) — a tiny Fing-like scanner for your local network.
+
+## Add this store to Umbrel
+
+1. Open the **App Store** in umbrelOS.
+2. Click the **⋯** menu (top right) → **Community App Stores**.
+3. Add the store URL: `https://github.com/kooshking123/umbrel-app-store`
+4. Open the **Kooshking** store and install the app you want (TeslaMate or uFinger).
+
+Community app stores are not verified or vetted by the Umbrel team.
+Review the source in this repository before installing, as with any
+community store.
+
 ## TeslaMate (`kooshking-teslamate`)
 
 **One-click TeslaMate for Umbrel.** If you run umbrelOS and drive a Tesla,
@@ -19,64 +33,6 @@ is by teslamate-org and is licensed AGPL-3.0
 (see https://github.com/teslamate-org/teslamate).
 
 ![TeslaMate app icon](icon.png)
-
-## uFinger (`kooshking-ufinger`)
-
-**A tiny Fing-like scanner for your local network, running on your Umbrel.**
-uFinger sweeps the LAN with ARP requests to discover every connected
-device, then identifies each one purely from on-device signals — MAC
-vendor (bundled IEEE OUI database), NetBIOS and mDNS hostnames, SSDP/UPnP
-descriptions, web page titles and a light probe of well-known ports. It
-is fully standalone: it does not depend on Pi-hole or any other app or
-service.
-
-Key features:
-
-- Best-guess friendly name and device type for every device (router,
-  computer, phone, tablet, TV / streaming, camera, printer, NAS,
-  smart / IoT, miner, game / VR and more), with the reason for each guess
-  shown in the UI.
-- Open ports listed per device, with service names.
-- Rename and reclassify any device in the web UI; your edits are stored
-  by MAC address, are never overwritten by later scans, and can be
-  reverted to the auto guess at any time.
-- A graphical network map page: your gateway in the centre, devices
-  grouped and colour-coded by type around it, offline devices dimmed.
-- Scans on start and every 15 minutes (plus a "Scan now" button); device
-  history is kept in the app's data folder, so it survives restarts.
-- Read-only: uFinger never changes any network or device setting. It
-  runs with host networking and the `NET_RAW` capability, which ARP
-  scanning requires.
-
-![uFinger app icon](kooshking-ufinger/icon.png)
-
-### Installing uFinger
-
-Add this store to Umbrel as described below, then install **uFinger**
-from the Kooshking store; it serves its web UI on port 8085. One
-packaging note: the app's Docker image is **not** published to a public
-registry — it is built locally on the Umbrel and tagged `ufinger:1.0.0`.
-The image is already built on the author's Umbrel, so installing from
-the store just works there. On a fresh Umbrel (or after a Docker image
-prune), build it first from this repository's app folder on the Umbrel:
-
-```bash
-cd ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-ufinger
-docker build -t ufinger:1.0.0 .
-```
-
-then install (or reinstall) the app from the dashboard.
-
-### Add this store to Umbrel
-
-1. Open the **App Store** in umbrelOS.
-2. Click the **⋯** menu (top right) → **Community App Stores**.
-3. Add the store URL: `https://github.com/kooshking123/umbrel-app-store`
-4. Open the **Kooshking** store and install **TeslaMate**.
-
-Community app stores are not verified or vetted by the Umbrel team.
-Review the source in this repository before installing, as with any
-community store.
 
 ### First run
 
@@ -216,3 +172,50 @@ Grafana permissions); both fixes are in the published package.
 Published 3 November 2026 at https://github.com/kooshking123/umbrel-app-store.
 The app icon is the Model 3 outline logo, uploaded as `icon.png` at the
 repository root and referenced from the app manifest.
+
+## uFinger (`kooshking-ufinger`)
+
+**A tiny Fing-like scanner for your local network, running on your Umbrel.**
+uFinger sweeps the LAN with ARP requests to discover every connected
+device, then identifies each one purely from on-device signals — MAC
+vendor (bundled IEEE OUI database), NetBIOS and mDNS hostnames, SSDP/UPnP
+descriptions, web page titles and a light probe of well-known ports. It
+is fully standalone: it does not depend on Pi-hole or any other app or
+service.
+
+Key features:
+
+- Best-guess friendly name and device type for every device (router,
+  computer, phone, tablet, TV / streaming, camera, printer, NAS,
+  smart / IoT, miner, game / VR and more), with the reason for each guess
+  shown in the UI.
+- Open ports listed per device, with service names.
+- Rename and reclassify any device in the web UI; your edits are stored
+  by MAC address, are never overwritten by later scans, and can be
+  reverted to the auto guess at any time.
+- A graphical network map page: your gateway in the centre, devices
+  grouped and colour-coded by type around it, offline devices dimmed.
+- Scans on start and every 15 minutes (plus a "Scan now" button); device
+  history is kept in the app's data folder, so it survives restarts.
+- Read-only: uFinger never changes any network or device setting. It
+  runs with host networking and the `NET_RAW` capability, which ARP
+  scanning requires.
+
+![uFinger app icon](kooshking-ufinger/icon.png)
+
+### Installing uFinger
+
+Add this store to Umbrel as described above, then install **uFinger**
+from the Kooshking store; it serves its web UI on port 8085. One
+packaging note: the app's Docker image is **not** published to a public
+registry — it is built locally on the Umbrel and tagged `ufinger:1.0.0`.
+The image is already built on the author's Umbrel, so installing from
+the store just works there. On a fresh Umbrel (or after a Docker image
+prune), build it first from this repository's app folder on the Umbrel:
+
+```bash
+cd ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-ufinger
+docker build -t ufinger:1.0.0 .
+```
+
+then install (or reinstall) the app from the dashboard.
