@@ -58,6 +58,7 @@ state_lock = threading.Lock()
 scan_lock = threading.Lock()
 state = {
     "devices": {},      # mac -> record dict
+    "positions": {},    # mac -> [x, y] user-arranged network map positions
     "last_scan": None,  # epoch seconds
     "scanning": False,
     "gateway_ip": None,
@@ -700,7 +701,8 @@ def save_state():
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = DB_PATH + ".tmp"
     with open(tmp, "w") as fh:
-        json.dump({"devices": state["devices"], "last_scan": state["last_scan"]}, fh, indent=1)
+        json.dump({"devices": state["devices"], "positions": state["positions"],
+                   "last_scan": state["last_scan"]}, fh, indent=1)
     os.replace(tmp, DB_PATH)
 
 
@@ -710,6 +712,13 @@ def load_state():
             data = json.load(fh)
         with state_lock:
             state["devices"] = data.get("devices", {})
+            state["positions"] = {}
+            for mac, pos in (data.get("positions") or {}).items():
+                if isinstance(pos, (list, tuple)) and len(pos) == 2:
+                    try:
+                        state["positions"][mac] = [float(pos[0]), float(pos[1])]
+                    except (TypeError, ValueError):
+                        pass
             state["last_scan"] = data.get("last_scan")
             for rec in state["devices"].values():
                 rec["online"] = False
@@ -888,6 +897,9 @@ CSS = """
   input[type=text], select { background: #1a1b20; color: #e8e9eb; border: 1px solid #3a3d46; border-radius: 6px; padding: 5px 7px; font-size: 13px; }
   .legend { padding: 0 24px 8px; font-size: 13px; color: #c9cdd4; }
   .legend .dot { margin: 0 5px 0 14px; }
+  .node { cursor: grab; touch-action: none; }
+  .node:active { cursor: grabbing; }
+  svg text { user-select: none; -webkit-user-select: none; }
 """
 
 LIST_PAGE = """<!DOCTYPE html>
@@ -985,12 +997,119 @@ setInterval(refresh, 30000);
 """
 
 
+MAP_W, MAP_H = 1200, 900
+
+MAP_JS = """
+var POS = __POS__;
+var MAPW = __W__, MAPH = __H__;
+var svg = document.getElementById("mapsvg");
+var dragging = null;
+function svgPoint(evt) {
+  var pt = svg.createSVGPoint();
+  pt.x = evt.clientX;
+  pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function clampPos(g, x, y) {
+  var w = parseFloat(g.getAttribute("data-w"));
+  var h = parseFloat(g.getAttribute("data-h"));
+  return [Math.min(Math.max(x, w / 2 + 6), MAPW - w / 2 - 6),
+          Math.min(Math.max(y, h / 2 + 6), MAPH - h / 2 - 6)];
+}
+document.querySelectorAll(".node").forEach(function (g) {
+  g.addEventListener("pointerdown", function (e) {
+    var mac = g.getAttribute("data-mac");
+    var p = svgPoint(e);
+    dragging = { g: g, mac: mac, dx: p.x - POS[mac][0], dy: p.y - POS[mac][1] };
+    g.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  g.addEventListener("pointermove", function (e) {
+    if (!dragging || dragging.g !== g) return;
+    var p = svgPoint(e);
+    var np = clampPos(g, p.x - dragging.dx, p.y - dragging.dy);
+    POS[dragging.mac] = np;
+    g.setAttribute("transform", "translate(" + np[0] + "," + np[1] + ")");
+    var line = document.querySelector('.link[data-mac="' + dragging.mac + '"]');
+    if (line) { line.setAttribute("x2", np[0]); line.setAttribute("y2", np[1]); }
+  });
+  function endDrag() {
+    if (!dragging || dragging.g !== g) return;
+    var mac = dragging.mac;
+    var pos = POS[mac];
+    dragging = null;
+    fetch("/api/device/position", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac: mac, x: Math.round(pos[0]), y: Math.round(pos[1]) }) });
+  }
+  g.addEventListener("pointerup", endDrag);
+  g.addEventListener("pointercancel", endDrag);
+});
+async function resetLayout() {
+  await fetch("/api/layout/reset", { method: "POST" });
+  location.reload();
+}
+setInterval(function () { if (!dragging) location.reload(); }, 60000);
+"""
+
+
+def _declutter(boxes, width, height, pad=10):
+    """Deterministically push overlapping panel boxes apart.
+
+    Boxes are dicts with centre x/y, w/h and a pinned flag. A free panel
+    always takes the full push from a pinned one (the gateway and
+    user-saved positions are never nudged by newcomers). Two pinned boxes
+    that overlap are separated by moving the later one - the only way to
+    resolve that conflict. All boxes are clamped inside the canvas.
+    """
+    for _ in range(400):
+        moved = False
+        for i in range(len(boxes)):
+            a = boxes[i]
+            for k in range(i + 1, len(boxes)):
+                b = boxes[k]
+                dx = b["x"] - a["x"]
+                dy = b["y"] - a["y"]
+                ox = (a["w"] + b["w"]) / 2 + pad - abs(dx)
+                oy = (a["h"] + b["h"]) / 2 + pad - abs(dy)
+                if ox <= 0 or oy <= 0:
+                    continue
+                if a["pinned"] and b["pinned"]:
+                    move_a, move_b = 0.0, 1.0
+                elif a["pinned"]:
+                    move_a, move_b = 0.0, 1.0
+                elif b["pinned"]:
+                    move_a, move_b = 1.0, 0.0
+                else:
+                    move_a, move_b = 0.5, 0.5
+                if ox < oy:
+                    s = 1.0 if dx >= 0 else -1.0
+                    a["x"] -= s * ox * move_a
+                    b["x"] += s * ox * move_b
+                else:
+                    s = 1.0 if dy >= 0 else -1.0
+                    a["y"] -= s * oy * move_a
+                    b["y"] += s * oy * move_b
+                moved = True
+        for b in boxes:
+            b["x"] = min(max(b["x"], b["w"] / 2 + 6), width - b["w"] / 2 - 6)
+            b["y"] = min(max(b["y"], b["h"] / 2 + 6), height - b["h"] / 2 - 6)
+        if not moved:
+            break
+
+
 def render_map_page():
     import math
     with state_lock:
         devices = [effective(d) for d in sorted(state["devices"].values(), key=ip_key)]
         gateway_ip = state.get("gateway_ip") or default_gateway()
         last_scan = state["last_scan"]
+        saved = {}
+        for m, p in state["positions"].items():
+            if isinstance(p, (list, tuple)) and len(p) == 2:
+                try:
+                    saved[m] = (float(p[0]), float(p[1]))
+                except (TypeError, ValueError):
+                    pass
     centre = None
     others = []
     for d in devices:
@@ -998,53 +1117,81 @@ def render_map_page():
             centre = d
         else:
             others.append(d)
+    cx, cy = MAP_W / 2, MAP_H / 2
+
+    def panel_width(d, minimum=0):
+        name = (d["name"] if d else "Gateway")[:40]
+        sub = "%s · %s" % (d["ip"] if d else (gateway_ip or ""),
+                           d["class"] if d else "Router")
+        w = max(len(name) * 7.4, len(sub) * 6.2) + 30
+        return max(minimum, int(min(320, max(132, math.ceil(w)))))
+
+    # Initial class-grouped radial placement: each class gets an angular
+    # sector proportional to its size and its members alternate between
+    # two rings. User-saved positions are used verbatim (pinned).
     groups = {}
     for d in others:
         groups.setdefault(d["class"], []).append(d)
     ordered = [c for c in CLASSES if c in groups]
-    width, height = 1100, 820
-    cx, cy = width / 2, height / 2
-    positions = {}
-    ngroups = max(len(ordered), 1)
-    for gi, cls in enumerate(ordered):
+    boxes = [{"mac": None, "x": cx, "y": cy,
+              "w": panel_width(centre, minimum=190), "h": 52, "pinned": True}]
+    placed = {}
+    total = max(len(others), 1)
+    angle = -90.0
+    for cls in ordered:
         members = groups[cls]
-        base_angle = -90 + gi * (360.0 / ngroups)
-        spread = min(16.0, 60.0 / max(len(members), 1))
+        sector = 360.0 * len(members) / total
         for j, d in enumerate(members):
-            angle = math.radians(base_angle + (j - (len(members) - 1) / 2) * spread)
-            radius = 300 if len(members) % 2 == 0 or j % 2 == 0 else 355
-            if len(members) > 8:
-                radius = 275 + (j % 3) * 55
-            x = cx + radius * math.cos(angle) * 1.22
-            y = cy + radius * math.sin(angle) * 0.92
-            positions[d["mac"]] = (x, y, cls)
+            if d["mac"] in saved:
+                x, y = saved[d["mac"]]
+                placed[d["mac"]] = {"mac": d["mac"], "x": x, "y": y,
+                                    "w": panel_width(d), "h": 44, "pinned": True}
+                continue
+            a = math.radians(angle + sector * (j + 0.5) / len(members))
+            ring = 300.0 if j % 2 == 0 else 368.0
+            placed[d["mac"]] = {"mac": d["mac"],
+                                "x": cx + ring * math.cos(a) * 1.24,
+                                "y": cy + ring * math.sin(a) * 0.94,
+                                "w": panel_width(d), "h": 44, "pinned": False}
+        angle += sector
+    boxes.extend(placed[d["mac"]] for d in others)
+    _declutter(boxes, MAP_W, MAP_H)
+    pos = {b["mac"]: (b["x"], b["y"]) for b in boxes if b["mac"]}
+    dims = {b["mac"]: (b["w"], b["h"]) for b in boxes if b["mac"]}
+
     parts = []
-    parts.append('<svg viewBox="0 0 %d %d" width="100%%" xmlns="http://www.w3.org/2000/svg" role="img">' % (width, height))
+    parts.append('<svg id="mapsvg" viewBox="0 0 %d %d" width="100%%" xmlns="http://www.w3.org/2000/svg" role="img">' % (MAP_W, MAP_H))
     for d in others:
-        x, y, _cls = positions[d["mac"]]
+        x, y = pos[d["mac"]]
         op = "1" if d["online"] else "0.35"
-        parts.append('<line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f" stroke="#3a3d46" stroke-width="1" opacity="%s"/>' % (cx, cy, x, y, op))
-    def node(x, y, d, w=168, h=40, centre_node=False):
+        parts.append('<line class="link" data-mac="%s" x1="%.0f" y1="%.0f" x2="%.1f" y2="%.1f" stroke="#3a3d46" stroke-width="1" opacity="%s"/>' % (d["mac"], cx, cy, x, y, op))
+
+    def node(x, y, d, w, h, centre_node=False):
         color = CLASS_COLORS.get(d["class"], "#9e9e9e") if d else "#ff6600"
         op = "1" if (d is None or d["online"]) else "0.45"
-        name = (d["name"] if d else "Gateway")[:24]
+        name = (d["name"] if d else "Gateway")[:40]
         ip = d["ip"] if d else (gateway_ip or "")
         cls = d["class"] if d else "Router"
+        if centre_node:
+            attrs = 'class="gnode"'
+        else:
+            attrs = 'class="node" data-mac="%s" data-w="%d" data-h="%d"' % (d["mac"], w, h)
         return (
-            '<g opacity="%s">'
-            '<rect x="%.0f" y="%.0f" width="%d" height="%d" rx="9" fill="#1a1b20" stroke="%s" stroke-width="%s"/>'
-            '<circle cx="%.0f" cy="%.0f" r="5" fill="%s"/>'
-            '<text x="%.0f" y="%.0f" fill="#e8e9eb" font-size="12" font-weight="600" text-anchor="middle">%s</text>'
-            '<text x="%.0f" y="%.0f" fill="#9aa0ab" font-size="10.5" text-anchor="middle">%s &middot; %s</text>'
+            '<g %s transform="translate(%.1f,%.1f)" opacity="%s">'
+            '<rect x="%.1f" y="%.1f" width="%d" height="%d" rx="9" fill="#1a1b20" stroke="%s" stroke-width="%s"/>'
+            '<circle cx="0" cy="%.1f" r="5" fill="%s"/>'
+            '<text x="0" y="2" fill="#e8e9eb" font-size="12" font-weight="600" text-anchor="middle">%s</text>'
+            '<text x="0" y="16" fill="#9aa0ab" font-size="10.5" text-anchor="middle">%s &middot; %s</text>'
             "</g>"
-        ) % (op, x - w / 2, y - h / 2, w, h, color, "2.5" if centre_node else "1.5",
-             x, y - h / 2 + 13, color,
-             x, y + 2, html.escape(name),
-             x, y + 16, html.escape(ip), html.escape(cls))
+        ) % (attrs, x, y, op, -w / 2, -h / 2, w, h, color,
+             "2.5" if centre_node else "1.5", -h / 2 + 13, color,
+             html.escape(name), html.escape(ip), html.escape(cls))
+
     for d in others:
-        x, y, _cls = positions[d["mac"]]
-        parts.append(node(x, y, d))
-    parts.append(node(cx, cy, centre, w=190, h=48, centre_node=True))
+        x, y = pos[d["mac"]]
+        w, h = dims[d["mac"]]
+        parts.append(node(x, y, d, w, h))
+    parts.append(node(cx, cy, centre, boxes[0]["w"], boxes[0]["h"], centre_node=True))
     parts.append("</svg>")
     legend_items = []
     counts = {}
@@ -1055,12 +1202,14 @@ def render_map_page():
             legend_items.append('<span class="dot" style="background:%s"></span>%s (%d)'
                                 % (CLASS_COLORS[cls], html.escape(cls), counts[cls]))
     last = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_scan)) if last_scan else "no scan yet"
+    pos_js = json.dumps({m: [round(p[0], 1), round(p[1], 1)] for m, p in pos.items()})
+    script = (MAP_JS.replace("__POS__", pos_js)
+              .replace("__W__", str(MAP_W)).replace("__H__", str(MAP_H)))
     return """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <title>uFinger - Network Map</title>
 <style>%s</style>
 </head>
@@ -1071,15 +1220,16 @@ def render_map_page():
 </header>
 <nav><a href="/">Devices</a><a href="/map" class="current">Network Map</a></nav>
 <div class="legend">%s</div>
+<div class="bar"><button class="secondary" onclick="resetLayout()">Reset layout</button><span class="sub">Drag panels to arrange them - positions are remembered.</span></div>
 %s
+<script>%s</script>
 </body>
-</html>""" % (CSS, html.escape(last), " ".join(legend_items), "".join(parts))
+</html>""" % (CSS, html.escape(last), " ".join(legend_items), "".join(parts), script)
 
 
 # ---------------------------------------------------------------------------
 # HTTP server
 # ---------------------------------------------------------------------------
-
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -1154,6 +1304,30 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 rec["custom_name"] = None
                 rec["custom_class"] = None
+                save_state()
+            self._json({"ok": True})
+        elif self.path == "/api/device/position":
+            body = self._read_json()
+            mac = (body.get("mac") or "").lower()
+            try:
+                x = float(body.get("x"))
+                y = float(body.get("y"))
+            except (TypeError, ValueError):
+                self._json({"ok": False, "error": "invalid position"}, 400)
+                return
+            if not (0 <= x <= MAP_W and 0 <= y <= MAP_H):
+                self._json({"ok": False, "error": "position out of bounds"}, 400)
+                return
+            with state_lock:
+                if mac not in state["devices"]:
+                    self._json({"ok": False, "error": "unknown device"}, 404)
+                    return
+                state["positions"][mac] = [round(x), round(y)]
+                save_state()
+            self._json({"ok": True})
+        elif self.path == "/api/layout/reset":
+            with state_lock:
+                state["positions"] = {}
                 save_state()
             self._json({"ok": True})
         else:

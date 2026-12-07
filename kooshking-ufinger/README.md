@@ -22,18 +22,21 @@ Pages:
   reclassified inline; edits are keyed by MAC, persist across scans and
   restarts, and can be reverted to the auto guess.
 - `/map` — server-rendered SVG network map: gateway in the centre,
-  devices grouped and colour-coded by class around it.
+  devices grouped and colour-coded by class around it. Panels are sized
+  to fit full device names and auto-decluttered so they never overlap;
+  they can also be dragged to arrange them by hand (positions persist
+  per device, and a Reset layout button restores the automatic layout).
 
 Scans run on start and every 15 minutes; history is kept in the app data
 folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.0` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.1` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.0 .
+docker build -t ufinger:1.0.1 .
 ```
 
 ## Configuration (environment variables)

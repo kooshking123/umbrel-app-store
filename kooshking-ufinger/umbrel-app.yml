@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.0"
+version: "1.0.1"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -46,7 +46,11 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
-  Initial release: ARP discovery of the local subnet; standalone
+  1.0.1: network map panels are sized to fit full device names, are
+  auto-decluttered so they never overlap, and can be dragged to arrange
+  them by hand - positions are remembered per device, with a Reset
+  layout button to return to the automatic layout. 1.0.0: initial
+  release: ARP discovery of the local subnet; standalone
   identification from OUI vendor, NetBIOS/mDNS hostnames, UPnP
   descriptions, page titles and open ports; best-guess names and device
   types with reasons; open-port display; rename/reclassify in the UI with
