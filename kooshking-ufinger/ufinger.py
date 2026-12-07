@@ -200,6 +200,7 @@ def run_arp_scan():
            "--numeric", "--retry=2", "--timeout=400"]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     found = {}
+    pairings = {}  # mac -> {ip: observation count} for THIS sweep
     for line in proc.stdout.splitlines():
         parts = line.split("\t")
         if len(parts) < 2:
@@ -207,6 +208,8 @@ def run_arp_scan():
         ip, mac = parts[0].strip(), parts[1].strip().lower()
         if not IP_RE.match(ip) or not MAC_RE.match(mac):
             continue
+        slot = pairings.setdefault(mac, {})
+        slot[ip] = slot.get(ip, 0) + 1
         vendor = parts[2].strip() if len(parts) > 2 else ""
         vendor = clean_vendor(re.sub(r"\s*\(DUP: \d+\)$", "", vendor))
         if vendor.lower().startswith("(unknown"):
@@ -216,7 +219,167 @@ def run_arp_scan():
         elif not vendor:
             vendor = oui_vendor(mac)
         found[mac] = {"ip": ip, "mac": mac, "vendor": vendor}
-    return found
+    return found, pairings
+
+
+def neighbour_pairs():
+    """(mac -> set of ips) from the kernel ARP cache (/proc/net/arp).
+
+    Pairings in the neighbour table are learned from real traffic and
+    are usually right - real traffic to an address mostly arrives from
+    the interface that owns it - but a weak-host's traffic can
+    occasionally flip an entry, so this is supporting evidence, ranked
+    below devices' own ARP announcements in choose_primary(). Read it
+    BEFORE running a sweep: the sweep's own ARP exchanges pollute the
+    cache with weak-host replies. Only complete entries (ATF_COM,
+    flag 0x2) are used.
+    """
+    pairs = {}
+    try:
+        with open("/proc/net/arp") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return pairs
+    for line in lines[1:]:
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        ip, flags, mac = parts[0], parts[2], parts[3].lower()
+        if not IP_RE.match(ip) or not MAC_RE.match(mac):
+            continue
+        try:
+            if not int(flags, 16) & 0x2:
+                continue
+        except ValueError:
+            continue
+        pairs.setdefault(mac, set()).add(ip)
+    return pairs
+
+
+def choose_primary(mac, candidates, counts, neigh, announced, sweep, current):
+    """Pick a device's primary IP from its observed candidate IPs.
+
+    Evidence tiers, strongest first:
+    A. IPs the device announced as its own in ARP requests during the
+       scan - a request's sender pair belongs to the sending interface.
+    B. IPs the kernel neighbour table pairs with this MAC - unless the
+       table pairs every candidate with this MAC (it happens when the
+       real owner is absent from the table), which cannot
+       discriminate and falls through.
+    C. IPs no other MAC answered for in this sweep - a contested IP's
+       sweep counts are inflated by the second interface answering,
+       so uncontested IPs win before counts are compared.
+    D. The most frequently observed IP overall.
+    Before tiers B-D, candidates are narrowed to the IPs this MAC
+    actually answered for in the current sweep (when it answered at
+    all): a candidate it did not answer for is history-only and
+    suspect - typically the other interface's address recorded during
+    an earlier flux.
+    Within a tier: most observations, then the current primary, then
+    the lowest IP, so the choice is deterministic. `counts` is
+    {ip: observations}; `neigh`/`announced` are {mac: set of ips};
+    `sweep` is this scan's pairings {mac: {ip: count}}.
+    """
+    cands = [ip for ip in dict.fromkeys(candidates) if ip]
+    if not cands:
+        return current
+
+    def best(pool):
+        return sorted(pool, key=lambda ip: (-counts.get(ip, 0),
+                                            0 if ip == current else 1,
+                                            _ip_tuple(ip)))[0]
+
+    def exclusive(pool, evidence):
+        by_ip = {}
+        for other_mac, ips in evidence.items():
+            for ip in ips:
+                by_ip.setdefault(ip, set()).add(other_mac)
+        return [ip for ip in pool if by_ip.get(ip, set()) == {mac}]
+
+    ann = [ip for ip in cands if ip in announced.get(mac, set())]
+    if ann:
+        return best(ann)
+    seen = sweep.get(mac) or {}
+    if seen:
+        narrowed = [ip for ip in cands if ip in seen]
+        if narrowed:
+            cands = narrowed
+    base = cands
+    endorsed = [ip for ip in cands if ip in neigh.get(mac, set())]
+    if endorsed:
+        ex = exclusive(endorsed, neigh)
+        if len(ex) < len(endorsed) or len(endorsed) == 1:
+            return best(ex if ex else endorsed)
+        base = endorsed  # table endorses all candidates: no discrimination
+    uncontested = [ip for ip in base
+                   if not any(ip in ips for other, ips in sweep.items()
+                              if other != mac)]
+    if uncontested:
+        return best(uncontested)
+    return best(base)
+
+
+class ArpSniffer(threading.Thread):
+    """Passively harvest (ip, mac) pairs that devices announce as
+    their own in ARP requests during a scan.
+
+    A request's sender protocol/hardware pair is the sending
+    interface's own address pair - unlike ARP replies, which a
+    weak-host may send from any interface for any local address.
+    Capture failure (no privilege) simply yields no evidence.
+    """
+
+    def __init__(self, iface):
+        super().__init__(daemon=True)
+        self.iface = iface
+        self.pairs = {}
+        self._stop_event = threading.Event()
+
+    def run(self):
+        try:
+            sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW,
+                                 socket.ntohs(0x0806))
+            sock.bind((self.iface, 0))
+            sock.settimeout(0.5)
+        except OSError:
+            return
+        try:
+            while not self._stop_event.is_set():
+                try:
+                    frame = sock.recv(2048)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                # Ethernet II header is 14 bytes; ARP body follows:
+                # htype(2) ptype(2) hlen(1) plen(1) op(2) sha(6) spa(4)
+                if len(frame) < 42:
+                    continue
+                if frame[14:16] != b"\x00\x01" or frame[16:18] != b"\x08\x00":
+                    continue
+                if frame[18] != 6 or frame[19] != 4:
+                    continue
+                if frame[20:22] != b"\x00\x01":  # requests only
+                    continue
+                sha = ":".join("%02x" % b for b in frame[22:28])
+                spa = ".".join(str(b) for b in frame[28:32])
+                if spa == "0.0.0.0" or not MAC_RE.match(sha) or not IP_RE.match(spa):
+                    continue
+                self.pairs.setdefault(sha, set()).add(spa)
+        finally:
+            sock.close()
+
+    def stop(self):
+        self._stop_event.set()
+        self.join(timeout=2)
+        return self.pairs
+
+
+def _ip_tuple(ip):
+    try:
+        return tuple(int(p) for p in ip.split("."))
+    except (ValueError, AttributeError):
+        return (999,)
 
 
 def probe_ports(ip, timeout=0.7):
@@ -818,11 +981,31 @@ def enrich(rec, ssdp_info, gateway_ip):
 def do_scan():
     if not scan_lock.acquire(blocking=False):
         return False
+    sniffer = None
     with state_lock:
         state["scanning"] = True
     try:
         gateway_ip = default_gateway()
-        found = run_arp_scan()
+        # Read the neighbour table BEFORE the sweep (the sweep's own
+        # ARP traffic pollutes it) and passively capture devices' own
+        # ARP announcements for the duration of the scan.
+        neigh = neighbour_pairs()
+        sniffer = ArpSniffer(detect_interface())
+        sniffer.start()
+        found, pairings = run_arp_scan()
+        # Choose the IP to enrich (probe) per MAC from the evidence;
+        # the stored primary is re-chosen with the full history at
+        # merge time below.
+        with state_lock:
+            stored = {mac: (rec.get("ip"), dict(rec.get("ip_counts") or {}))
+                      for mac, rec in state["devices"].items()}
+        for mac, rec in found.items():
+            counts = dict(stored.get(mac, (None, {}))[1])
+            for ip, n in pairings.get(mac, {}).items():
+                counts[ip] = counts.get(ip, 0) + n
+            rec["ip"] = choose_primary(mac, list(pairings.get(mac, {})) or [rec["ip"]],
+                                       counts, neigh, sniffer.pairs, pairings,
+                                       stored.get(mac, (None, {}))[0])
         ssdp_info = ssdp_discover()
         enriched = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -833,6 +1016,7 @@ def do_scan():
                     enriched[futures[fut]] = fut.result()
                 except Exception as exc:
                     print("enrich error:", exc, flush=True)
+        announced = sniffer.stop()
         # Disambiguate duplicate auto names deterministically (by MAC).
         by_name = {}
         for mac in sorted(enriched):
@@ -847,8 +1031,29 @@ def do_scan():
                 rec["online"] = mac in enriched
             for mac, rec in enriched.items():
                 existing = state["devices"].get(mac)
+                # Multi-homed attribution: keep every observed IP for
+                # this MAC (union across scans) with observation counts,
+                # then choose the primary from neighbour-table evidence.
+                ips = set()
+                counts = {}
+                if existing:
+                    ips.update(existing.get("ips") or [])
+                    counts.update(existing.get("ip_counts") or {})
+                    if existing.get("ip"):
+                        # Migration: records written before 1.0.7 carry
+                        # only the single "ip" field.
+                        ips.add(existing["ip"])
+                        counts.setdefault(existing["ip"], 1)
+                for ip, n in pairings.get(mac, {}).items():
+                    ips.add(ip)
+                    counts[ip] = counts.get(ip, 0) + n
+                primary = choose_primary(mac, sorted(ips), counts, neigh, announced,
+                                         pairings,
+                                         existing.get("ip") if existing else rec["ip"])
                 state["devices"][mac] = {
-                    "ip": rec["ip"], "mac": mac, "vendor": rec["vendor"],
+                    "ip": primary, "mac": mac, "vendor": rec["vendor"],
+                    "ips": sorted(ips, key=_ip_tuple),
+                    "ip_counts": counts,
                     "hostname": rec["hostname"],
                     "open_ports": rec["open_ports"],
                     "http_title": rec["http_title"],
@@ -865,6 +1070,8 @@ def do_scan():
             save_state()
         return True
     finally:
+        if sniffer is not None:
+            sniffer.stop()
         with state_lock:
             state["scanning"] = False
         scan_lock.release()
@@ -900,6 +1107,8 @@ def effective(rec):
     out["class"] = rec.get("custom_class") or rec.get("guess_class") or "Unknown"
     out["customised"] = bool(rec.get("custom_name") or rec.get("custom_class"))
     out["location"] = rec.get("custom_location") or ""
+    out["also_ips"] = sorted((ip for ip in (rec.get("ips") or [])
+                              if ip and ip != rec.get("ip")), key=_ip_tuple)
     out["ports"] = []
     for p in rec.get("open_ports", []):
         entry = {"port": p, "service": PROBE_PORTS.get(p, "")}
@@ -908,6 +1117,40 @@ def effective(rec):
             entry["url"] = "%s://%s:%d" % (scheme, rec["ip"], p)
         out["ports"].append(entry)
     return out
+
+
+def link_multihomed(devices):
+    """Display-level grouping of one host's interfaces.
+
+    A weak-host interface may never answer an ARP sweep for its
+    sibling interface's address, so a record's own observed IPs can
+    miss the host's other address entirely. Records that are (a) both
+    online, (b) carry an identical non-empty hostname and (c) have
+    overlapping observed-IP sets are treated as interfaces of one
+    host, and each record's also_ips gains the group's other
+    addresses. All three conditions must hold, so distinct devices
+    are not merged; nothing is persisted - the stored per-record
+    attribution is untouched.
+    """
+    groups = []
+    for d in devices:
+        host = (d.get("hostname") or "").strip().casefold()
+        if not d.get("online") or not host:
+            continue
+        ips = {d["ip"]} | set(d.get("also_ips") or [])
+        for g in groups:
+            if g["hostname"] == host and g["ips"] & ips:
+                g["members"].append(d)
+                g["ips"] |= ips
+                break
+        else:
+            groups.append({"hostname": host, "ips": set(ips), "members": [d]})
+    for g in groups:
+        if len(g["members"]) < 2:
+            continue
+        for d in g["members"]:
+            d["also_ips"] = sorted(g["ips"] - {d["ip"]}, key=_ip_tuple)
+    return devices
 
 
 def ip_key(rec):
@@ -1214,9 +1457,11 @@ function rowHtml(d, i) {
     ' data-last="' + (d.last_seen || 0) + '"' +
     ' data-online="' + (d.online ? "1" : "0") + '"' +
     ' data-search="' + escAttr((d.name + " " + d.ip + " " + d.mac + " " + (d.vendor || "") + " " + (d.location || "")).toLowerCase()) + '"';
+  const also = d.also_ips && d.also_ips.length ?
+    '<div class="small">also ' + d.also_ips.map(esc).join(", ") + "</div>" : "";
   return "<tr" + attrs + (d.online ? "" : ' class="off-row"') + ">" +
     "<td><span class='dot " + (d.online ? "on" : "off") + "'></span>" + (d.online ? "Online" : "Offline") + "</td>" +
-    "<td class='mono'>" + esc(d.ip) + "</td>" +
+    "<td class='mono'>" + esc(d.ip) + also + "</td>" +
     '<td id="name-' + i + '"><span class="editable" title="Click to edit name and type" onclick="editRow(' + i + ')"><strong>' + esc(d.name) + "</strong></span>" + badge + host + "</td>" +
     '<td id="class-' + i + '"><span class="editable" title="Click to edit name and type" onclick="editRow(' + i + ')">' + esc(d.class) + '</span><div class="small">' + esc(d.guess_reason || "") + "</div></td>" +
     '<td id="loc-' + i + '">' + locHtml(d, i) + "</td>" +
@@ -1616,7 +1861,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(render_map_page(), "text/html; charset=utf-8")
         elif self.path == "/api/devices":
             with state_lock:
-                devices = [effective(d) for d in sorted(state["devices"].values(), key=ip_key)]
+                devices = link_multihomed(
+                    [effective(d) for d in sorted(state["devices"].values(), key=ip_key)])
                 payload = {
                     "last_scan": state["last_scan"],
                     "scanning": state["scanning"],

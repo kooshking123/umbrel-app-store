@@ -7,11 +7,11 @@ services:
     # registry container running on the Umbrel itself (name: local-registry,
     # 127.0.0.1:5000, data volume: local-registry-data). To recreate it:
     #   docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
-    #   docker build -t ufinger:1.0.6 .
-    #   docker tag ufinger:1.0.6 localhost:5000/ufinger:1.0.6
-    #   docker push localhost:5000/ufinger:1.0.6
+    #   docker build -t ufinger:1.0.7 .
+    #   docker tag ufinger:1.0.7 localhost:5000/ufinger:1.0.7
+    #   docker push localhost:5000/ufinger:1.0.7
     # (build/tag/push run inside this app folder; the registry must be up.)
-    image: localhost:5000/ufinger:1.0.6
+    image: localhost:5000/ufinger:1.0.7
     restart: on-failure
     # Host networking + NET_RAW are required for ARP scanning of the LAN.
     network_mode: host

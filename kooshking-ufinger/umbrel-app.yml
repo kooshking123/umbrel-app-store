@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.6"
+version: "1.0.7"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -52,6 +52,12 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.7: fixed IP attribution for multi-homed devices (e.g. a
+  Raspberry Pi connected by both Ethernet and Wi-Fi): uFinger now
+  records every IP a device is seen at, cross-checks the device's
+  own ARP announcements and the kernel neighbour table to pick the
+  address that really belongs to each interface, and shows any
+  additional addresses as a subtle "also" line under the primary IP.
   1.0.6: the Location editor is now a combobox - it offers the
   locations already in use (Living Room, Study Room, ...) to pick
   from, and typing a new one adds it to the list for next time. The

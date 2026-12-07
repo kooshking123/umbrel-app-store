@@ -18,7 +18,11 @@ for the guess.
 Pages:
 
 - `/` — device table: IP, name, class (+reason), location, open ports
-  with service names, MAC, vendor, first/last seen, status. Web ports
+  with service names, MAC, vendor, first/last seen, status. For
+  multi-homed devices (e.g. Ethernet + Wi-Fi) the IP cell shows the
+  primary address - chosen with help from the kernel neighbour table -
+  with any other observed addresses as a subtle "also" line beneath
+  it. Web ports
   (HTTP, HTTPS and Synology DSM) are clickable links that open the
   device's web UI in a new browser tab. Columns are sortable (click a
   header) and the table can be filtered by free-text search (which also
@@ -44,11 +48,11 @@ folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.6` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.7` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.6 .
+docker build -t ufinger:1.0.7 .
 ```
 
 ## Configuration (environment variables)
