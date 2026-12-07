@@ -32,7 +32,7 @@ drain. This repository only *packages* TeslaMate for Umbrel; TeslaMate itself
 is by teslamate-org and is licensed AGPL-3.0
 (see https://github.com/teslamate-org/teslamate).
 
-![TeslaMate app icon](icon.png)
+![TeslaMate app icon](kooshking-teslamate/icon.png)
 
 ### First run
 
@@ -170,8 +170,8 @@ two issues documented in Troubleshooting (bind-mount creation and
 Grafana permissions); both fixes are in the published package.
 
 Published 3 November 2026 at https://github.com/kooshking123/umbrel-app-store.
-The app icon is the Model 3 outline logo, uploaded as `icon.png` at the
-repository root and referenced from the app manifest.
+The app icon is the Model 3 outline logo, kept as `icon.png` in the app folder
+(`kooshking-teslamate/icon.png`) and referenced from the app manifest.
 
 ## uFinger (`kooshking-ufinger`)
 
