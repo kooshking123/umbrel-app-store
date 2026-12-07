@@ -887,6 +887,9 @@ CSS = """
   table { border-collapse: collapse; width: calc(100% - 48px); margin: 0 24px 24px; font-size: 14px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #23252c; vertical-align: top; }
   th { color: #9aa0ab; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  th[data-sort] { cursor: pointer; user-select: none; }
+  th[data-sort]:hover { color: #e8e9eb; }
+  th .arrow { color: #f60; font-size: 10px; margin-left: 4px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   .on { background: #3fb950; } .off { background: #5a5e66; }
   .off-row { color: #7d828c; }
@@ -921,16 +924,86 @@ LIST_PAGE = """<!DOCTYPE html>
   <span id="lastscan" class="sub"></span>
   <button id="scanbtn" onclick="scanNow()">Scan now</button>
 </div>
+<div class="bar">
+  <input type="text" id="f-text" placeholder="Search name, IP, MAC or vendor" size="30">
+  <select id="f-type"></select>
+  <select id="f-status">
+    <option value="all">All statuses</option>
+    <option value="online">Online only</option>
+    <option value="offline">Offline only</option>
+  </select>
+  <button class="secondary" id="f-clear">Clear filters</button>
+  <span id="showing" class="sub"></span>
+</div>
 <table>
-  <thead><tr><th>Status</th><th>IP</th><th>Name</th><th>Class</th><th>Open ports</th><th>MAC</th><th>Vendor</th><th>First seen</th><th>Last seen</th><th></th></tr></thead>
+  <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th><th></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <script>
 const CLASSES = __CLASSES__;
 function fmt(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "-"; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
 let devices = [];
+let editing = -1;  // index into devices of the row being edited (-1 = none)
+let sortState = { col: "ip", dir: 1 };
+let filterState = { text: "", type: "", status: "all" };
+function saveViewState() {
+  try { localStorage.setItem("ufinger-list-view", JSON.stringify({ sort: sortState, filter: filterState })); } catch (e) {}
+}
+function loadViewState() {
+  try {
+    const raw = localStorage.getItem("ufinger-list-view");
+    if (!raw) return;
+    const v = JSON.parse(raw);
+    if (v.sort && v.sort.col) sortState = { col: v.sort.col, dir: v.sort.dir < 0 ? -1 : 1 };
+    if (v.filter) filterState = { text: v.filter.text || "", type: v.filter.type || "", status: v.filter.status || "all" };
+  } catch (e) {}
+}
+function ipKeyOf(ip) {
+  const p = String(ip || "").split(".").map(Number);
+  if (p.length !== 4 || p.some(isNaN)) return 0;
+  return ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3];
+}
+function natCmp(a, b) {
+  const as = String(a).toLowerCase().match(/\d+|\D+/g) || [];
+  const bs = String(b).toLowerCase().match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.min(as.length, bs.length); i++) {
+    const x = as[i], y = bs[i];
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const d = Number(x) - Number(y);
+      if (d) return d;
+    } else if (x !== y) {
+      return x < y ? -1 : 1;
+    }
+  }
+  return as.length - bs.length;
+}
+function compareDs(a, b) {
+  let r = 0;
+  switch (sortState.col) {
+    case "status": r = (a.online === "1" ? 0 : 1) - (b.online === "1" ? 0 : 1); break;
+    case "ip": r = Number(a.ipkey) - Number(b.ipkey); break;
+    case "name": r = natCmp(a.name, b.name); break;
+    case "type": r = natCmp(a.type, b.type); break;
+    case "vendor": r = natCmp(a.vendor, b.vendor); break;
+    case "mac": r = natCmp(a.mac, b.mac); break;
+    case "ports": r = (Number(a.portcount) - Number(b.portcount)) || (Number(a.portmin) - Number(b.portmin)); break;
+    case "first": r = Number(a.first) - Number(b.first); break;
+    case "last": r = Number(a.last) - Number(b.last); break;
+  }
+  if (r) return r * sortState.dir;
+  return Number(a.ipkey) - Number(b.ipkey);
+}
+function visibleDs(ds) {
+  if (filterState.text && ds.search.indexOf(filterState.text) === -1) return false;
+  if (filterState.type && ds.type !== filterState.type) return false;
+  if (filterState.status === "online" && ds.online !== "1") return false;
+  if (filterState.status === "offline" && ds.online !== "0") return false;
+  return true;
+}
 async function refresh() {
+  if (editing >= 0) return;  // an edit is open: never re-render under it
   const r = await fetch("/api/devices");
   const data = await r.json();
   devices = data.devices;
@@ -940,13 +1013,58 @@ async function refresh() {
     (data.scanning ? "Scanning now... " : "") +
     (data.last_scan ? "Last scan: " + fmt(data.last_scan) : "No scan yet");
   document.getElementById("scanbtn").disabled = data.scanning;
+  renderRows();
+}
+function renderRows() {
   document.getElementById("rows").innerHTML = devices.map((d, i) => rowHtml(d, i)).join("");
+  rebuildTypeOptions();
+  applySortFilter();
+}
+function rebuildTypeOptions() {
+  const sel = document.getElementById("f-type");
+  const present = CLASSES.filter(c => devices.some(d => d.class === c));
+  const extra = [...new Set(devices.map(d => d.class))].filter(c => !present.includes(c));
+  const types = present.concat(extra);
+  if (filterState.type && !types.includes(filterState.type)) filterState.type = "";
+  sel.innerHTML = '<option value="">All types</option>' + types.map(c =>
+    "<option" + (c === filterState.type ? " selected" : "") + ' value="' + escAttr(c) + '">' + esc(c) + "</option>").join("");
+  sel.value = filterState.type;
+}
+function applySortFilter() {
+  const tbody = document.getElementById("rows");
+  const rows = Array.from(tbody.children);
+  rows.sort((ra, rb) => compareDs(ra.dataset, rb.dataset));
+  let shown = 0;
+  rows.forEach(r => {
+    tbody.appendChild(r);
+    const vis = visibleDs(r.dataset);
+    r.style.display = vis ? "" : "none";
+    if (vis) shown++;
+  });
+  document.getElementById("showing").textContent = "Showing " + shown + " of " + rows.length + " devices";
+  document.querySelectorAll("th[data-sort]").forEach(th => {
+    const arrow = th.querySelector(".arrow");
+    if (arrow) arrow.textContent = th.dataset.sort === sortState.col ? (sortState.dir > 0 ? "▲" : "▼") : "";
+  });
 }
 function rowHtml(d, i) {
   const ports = d.ports.length ? d.ports.map(p => esc(p.port + (p.service ? " " + p.service : ""))).join(" &middot; ") : "-";
   const badge = d.customised ? '<span class="badge">edited</span>' : "";
   const host = d.hostname && d.hostname !== d.name ? '<div class="small">host: ' + esc(d.hostname) + "</div>" : "";
-  return "<tr" + (d.online ? "" : ' class="off-row"') + ">" +
+  const portNums = d.ports.map(p => p.port);
+  const attrs =
+    ' data-ipkey="' + ipKeyOf(d.ip) + '"' +
+    ' data-name="' + escAttr(d.name) + '"' +
+    ' data-type="' + escAttr(d.class) + '"' +
+    ' data-vendor="' + escAttr(d.vendor || "") + '"' +
+    ' data-mac="' + escAttr(d.mac) + '"' +
+    ' data-portcount="' + portNums.length + '"' +
+    ' data-portmin="' + (portNums.length ? Math.min(...portNums) : 0) + '"' +
+    ' data-first="' + (d.first_seen || 0) + '"' +
+    ' data-last="' + (d.last_seen || 0) + '"' +
+    ' data-online="' + (d.online ? "1" : "0") + '"' +
+    ' data-search="' + escAttr((d.name + " " + d.ip + " " + d.mac + " " + (d.vendor || "")).toLowerCase()) + '"';
+  return "<tr" + attrs + (d.online ? "" : ' class="off-row"') + ">" +
     "<td><span class='dot " + (d.online ? "on" : "off") + "'></span>" + (d.online ? "Online" : "Offline") + "</td>" +
     "<td class='mono'>" + esc(d.ip) + "</td>" +
     '<td id="name-' + i + '"><strong>' + esc(d.name) + "</strong>" + badge + host + "</td>" +
@@ -961,13 +1079,14 @@ function rowHtml(d, i) {
 }
 function editRow(i) {
   const d = devices[i];
+  editing = i;
   document.getElementById("name-" + i).innerHTML =
     '<input type="text" id="edit-name-' + i + '" value="' + esc(d.name) + '" maxlength="64" size="18">';
   document.getElementById("class-" + i).innerHTML =
     '<select id="edit-class-' + i + '">' + CLASSES.map(c =>
       "<option" + (c === d.class ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>";
   document.getElementById("act-" + i).innerHTML =
-    '<button onclick="saveRow(' + i + ')">Save</button> <button class="secondary" onclick="refresh()">Cancel</button>';
+    '<button onclick="saveRow(' + i + ')">Save</button> <button class="secondary" onclick="cancelEdit()">Cancel</button>';
 }
 async function saveRow(i) {
   const d = devices[i];
@@ -976,6 +1095,11 @@ async function saveRow(i) {
   if (!name) { alert("Name cannot be empty"); return; }
   await fetch("/api/device/update", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mac: d.mac, name: name, class: cls }) });
+  editing = -1;
+  refresh();
+}
+function cancelEdit() {
+  editing = -1;
   refresh();
 }
 async function revertRow(i) {
@@ -989,6 +1113,41 @@ async function scanNow() {
   await fetch("/api/scan", { method: "POST" });
   setTimeout(refresh, 2000);
 }
+document.querySelectorAll("th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const col = th.dataset.sort;
+    if (sortState.col === col) sortState.dir = -sortState.dir;
+    else { sortState.col = col; sortState.dir = 1; }
+    saveViewState();
+    applySortFilter();
+  });
+});
+document.getElementById("f-text").addEventListener("input", e => {
+  filterState.text = e.target.value.trim().toLowerCase();
+  saveViewState();
+  applySortFilter();
+});
+document.getElementById("f-type").addEventListener("change", e => {
+  filterState.type = e.target.value;
+  saveViewState();
+  applySortFilter();
+});
+document.getElementById("f-status").addEventListener("change", e => {
+  filterState.status = e.target.value;
+  saveViewState();
+  applySortFilter();
+});
+document.getElementById("f-clear").addEventListener("click", () => {
+  filterState = { text: "", type: "", status: "all" };
+  document.getElementById("f-text").value = "";
+  document.getElementById("f-type").value = "";
+  document.getElementById("f-status").value = "all";
+  saveViewState();
+  applySortFilter();
+});
+loadViewState();
+document.getElementById("f-text").value = filterState.text;
+document.getElementById("f-status").value = filterState.status;
 refresh();
 setInterval(refresh, 30000);
 </script>
