@@ -29,16 +29,20 @@ Pages:
   they can also be dragged to arrange them by hand (positions persist
   per device, and a Reset layout button restores the automatic layout).
 
+Both pages have a Light / Dark / System theme switcher: System (the
+default) follows the browser/OS appearance and switches live, while an
+explicit Light or Dark choice is remembered across pages and reloads.
+
 Scans run on start and every 15 minutes; history is kept in the app data
 folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.2` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.3` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.2 .
+docker build -t ufinger:1.0.3 .
 ```
 
 ## Configuration (environment variables)

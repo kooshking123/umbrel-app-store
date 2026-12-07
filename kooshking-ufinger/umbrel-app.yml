@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.2"
+version: "1.0.3"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -46,6 +46,10 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.3: both pages now have a Light / Dark / System theme switcher.
+  System (the default) follows your browser/OS appearance and switches
+  live; an explicit Light or Dark choice is remembered across pages
+  and reloads. The network map panels, text and lines theme too.
   1.0.2: the device table is now sortable (click any column header)
   and filterable (free-text search plus type and status filters, with
   a results count), and a rename/reclassify edit is no longer

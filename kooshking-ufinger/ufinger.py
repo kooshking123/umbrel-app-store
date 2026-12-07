@@ -873,36 +873,112 @@ CLASS_COLORS = {
 }
 
 CSS = """
-  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #0e0f13; color: #e8e9eb; }
+  :root {
+    color-scheme: dark;
+    --bg: #0e0f13; --text: #e8e9eb; --muted: #9aa0ab; --faint: #7d828c;
+    --accent: #ff6600; --surface: #2a2c33; --panel: #1a1b20;
+    --border: #3a3d46; --row-border: #23252c; --ports: #c9cdd4;
+    --badge-bg: #2a2c33; --badge-text: #ffb74d;
+    --on: #3fb950; --off: #5a5e66;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f5f7; --text: #1d1f24; --muted: #5c636e; --faint: #767e8a;
+    --accent: #c25100; --surface: #e7e9ed; --panel: #ffffff;
+    --border: #c3c9d2; --row-border: #e1e4e9; --ports: #3d434d;
+    --badge-bg: #fdeed3; --badge-text: #9a6200;
+    --on: #2da44e; --off: #a6adb8;
+  }
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
   header { padding: 20px 24px 8px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: #9aa0ab; font-size: 13px; }
+  .sub { color: var(--muted); font-size: 13px; }
   nav { padding: 0 24px 8px; font-size: 14px; }
-  nav a { color: #f60; text-decoration: none; margin-right: 16px; }
-  nav a.current { color: #e8e9eb; font-weight: 600; }
+  nav a { color: var(--accent); text-decoration: none; margin-right: 16px; }
+  nav a.current { color: var(--text); font-weight: 600; }
+  .theme-ctl { float: right; display: inline-flex; gap: 2px; border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .theme-ctl button { background: transparent; color: var(--muted); border-radius: 6px; padding: 4px 10px; font-size: 12px; }
+  .theme-ctl button.active { background: var(--surface); color: var(--text); font-weight: 600; }
   .bar { padding: 8px 24px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-  button { background: #f60; color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
-  button.secondary { background: #2a2c33; color: #e8e9eb; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  button.secondary { background: var(--surface); color: var(--text); }
   button:disabled { opacity: .5; cursor: default; }
   table { border-collapse: collapse; width: calc(100% - 48px); margin: 0 24px 24px; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #23252c; vertical-align: top; }
-  th { color: #9aa0ab; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--row-border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
   th[data-sort] { cursor: pointer; user-select: none; }
-  th[data-sort]:hover { color: #e8e9eb; }
-  th .arrow { color: #f60; font-size: 10px; margin-left: 4px; }
+  th[data-sort]:hover { color: var(--text); }
+  th .arrow { color: var(--accent); font-size: 10px; margin-left: 4px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
-  .on { background: #3fb950; } .off { background: #5a5e66; }
-  .off-row { color: #7d828c; }
+  .on { background: var(--on); } .off { background: var(--off); }
+  .off-row { color: var(--faint); }
   .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
-  .small { color: #9aa0ab; font-size: 12px; }
-  .badge { background: #2a2c33; color: #ffb74d; border-radius: 6px; padding: 1px 6px; font-size: 11px; margin-left: 6px; }
-  .ports { font-size: 12px; color: #c9cdd4; line-height: 1.5; }
-  input[type=text], select { background: #1a1b20; color: #e8e9eb; border: 1px solid #3a3d46; border-radius: 6px; padding: 5px 7px; font-size: 13px; }
-  .legend { padding: 0 24px 8px; font-size: 13px; color: #c9cdd4; }
+  .small { color: var(--muted); font-size: 12px; }
+  .badge { background: var(--badge-bg); color: var(--badge-text); border-radius: 6px; padding: 1px 6px; font-size: 11px; margin-left: 6px; }
+  .ports { font-size: 12px; color: var(--ports); line-height: 1.5; }
+  input[type=text], select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 13px; }
+  .legend { padding: 0 24px 8px; font-size: 13px; color: var(--ports); }
   .legend .dot { margin: 0 5px 0 14px; }
   .node { cursor: grab; touch-action: none; }
   .node:active { cursor: grabbing; }
   svg text { user-select: none; -webkit-user-select: none; }
+  .link { stroke: var(--border); }
+  .panel { fill: var(--panel); }
+  .tname { fill: var(--text); }
+  .tsub { fill: var(--muted); }
+"""
+
+# Theme boot: runs in <head> before the stylesheet so the resolved theme
+# is on <html> before first paint (no flash of the wrong theme). The stored
+# choice lives in localStorage under a key shared by both pages; "system"
+# (the default) stores nothing and follows prefers-color-scheme.
+THEME_BOOT = ('<script>(function(){var t=null;'
+              'try{t=window.localStorage.getItem("ufinger-theme");}catch(e){}'
+              'if(t!=="light"&&t!=="dark"){'
+              't=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}'
+              'document.documentElement.setAttribute("data-theme",t);})();</script>')
+
+THEME_CONTROL = ('<span class="theme-ctl" role="group" aria-label="Theme">'
+                 '<button type="button" data-theme-choice="light">Light</button>'
+                 '<button type="button" data-theme-choice="dark">Dark</button>'
+                 '<button type="button" data-theme-choice="system">System</button></span>')
+
+# Theme control logic: appended to both pages' scripts. An explicit
+# Light/Dark choice is persisted and wins; System clears it and follows
+# the OS live via a matchMedia change listener.
+THEME_JS = """
+(function () {
+  var KEY = "ufinger-theme";
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  function stored() {
+    try {
+      var v = window.localStorage.getItem(KEY);
+      return (v === "light" || v === "dark") ? v : null;
+    } catch (e) { return null; }
+  }
+  function apply() {
+    var s = stored();
+    document.documentElement.setAttribute("data-theme", s || (mq.matches ? "dark" : "light"));
+    var cur = s || "system";
+    document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-theme-choice") === cur);
+    });
+  }
+  document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var c = b.getAttribute("data-theme-choice");
+      try {
+        if (c === "system") window.localStorage.removeItem(KEY);
+        else window.localStorage.setItem(KEY, c);
+      } catch (e) {}
+      apply();
+    });
+  });
+  function onSystemChange() { if (!stored()) apply(); }
+  if (mq.addEventListener) mq.addEventListener("change", onSystemChange);
+  else if (mq.addListener) mq.addListener(onSystemChange);
+  apply();
+})();
 """
 
 LIST_PAGE = """<!DOCTYPE html>
@@ -911,6 +987,7 @@ LIST_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uFinger - Network Scanner</title>
+__THEME_BOOT__
 <style>__CSS__</style>
 </head>
 <body>
@@ -918,7 +995,7 @@ LIST_PAGE = """<!DOCTYPE html>
   <h1>&#128270; uFinger</h1>
   <div class="sub">Local network device scanner - standalone, guesses from on-device signals</div>
 </header>
-<nav><a href="/" class="current">Devices</a><a href="/map">Network Map</a></nav>
+<nav><a href="/" class="current">Devices</a><a href="/map">Network Map</a>__THEME_CONTROL__</nav>
 <div class="bar">
   <span id="counts">Loading&hellip;</span>
   <span id="lastscan" class="sub"></span>
@@ -1150,6 +1227,7 @@ document.getElementById("f-text").value = filterState.text;
 document.getElementById("f-status").value = filterState.status;
 refresh();
 setInterval(refresh, 30000);
+__THEME_JS__
 </script>
 </body>
 </html>
@@ -1323,7 +1401,7 @@ def render_map_page():
     for d in others:
         x, y = pos[d["mac"]]
         op = "1" if d["online"] else "0.35"
-        parts.append('<line class="link" data-mac="%s" x1="%.0f" y1="%.0f" x2="%.1f" y2="%.1f" stroke="#3a3d46" stroke-width="1" opacity="%s"/>' % (d["mac"], cx, cy, x, y, op))
+        parts.append('<line class="link" data-mac="%s" x1="%.0f" y1="%.0f" x2="%.1f" y2="%.1f" stroke-width="1" opacity="%s"/>' % (d["mac"], cx, cy, x, y, op))
 
     def node(x, y, d, w, h, centre_node=False):
         color = CLASS_COLORS.get(d["class"], "#9e9e9e") if d else "#ff6600"
@@ -1337,10 +1415,10 @@ def render_map_page():
             attrs = 'class="node" data-mac="%s" data-w="%d" data-h="%d"' % (d["mac"], w, h)
         return (
             '<g %s transform="translate(%.1f,%.1f)" opacity="%s">'
-            '<rect x="%.1f" y="%.1f" width="%d" height="%d" rx="9" fill="#1a1b20" stroke="%s" stroke-width="%s"/>'
+            '<rect class="panel" x="%.1f" y="%.1f" width="%d" height="%d" rx="9" stroke="%s" stroke-width="%s"/>'
             '<circle cx="0" cy="%.1f" r="5" fill="%s"/>'
-            '<text x="0" y="2" fill="#e8e9eb" font-size="12" font-weight="600" text-anchor="middle">%s</text>'
-            '<text x="0" y="16" fill="#9aa0ab" font-size="10.5" text-anchor="middle">%s &middot; %s</text>'
+            '<text class="tname" x="0" y="2" font-size="12" font-weight="600" text-anchor="middle">%s</text>'
+            '<text class="tsub" x="0" y="16" font-size="10.5" text-anchor="middle">%s &middot; %s</text>'
             "</g>"
         ) % (attrs, x, y, op, -w / 2, -h / 2, w, h, color,
              "2.5" if centre_node else "1.5", -h / 2 + 13, color,
@@ -1362,7 +1440,7 @@ def render_map_page():
                                 % (CLASS_COLORS[cls], html.escape(cls), counts[cls]))
     last = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_scan)) if last_scan else "no scan yet"
     pos_js = json.dumps({m: [round(p[0], 1), round(p[1], 1)] for m, p in pos.items()})
-    script = (MAP_JS.replace("__POS__", pos_js)
+    script = ((MAP_JS + THEME_JS).replace("__POS__", pos_js)
               .replace("__W__", str(MAP_W)).replace("__H__", str(MAP_H)))
     return """<!DOCTYPE html>
 <html lang="en">
@@ -1370,6 +1448,7 @@ def render_map_page():
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uFinger - Network Map</title>
+%s
 <style>%s</style>
 </head>
 <body>
@@ -1377,13 +1456,13 @@ def render_map_page():
   <h1>&#128270; uFinger - Network Map</h1>
   <div class="sub">Star view from the latest scan (%s). Lines show logical grouping only - not physical switch wiring.</div>
 </header>
-<nav><a href="/">Devices</a><a href="/map" class="current">Network Map</a></nav>
+<nav><a href="/">Devices</a><a href="/map" class="current">Network Map</a>%s</nav>
 <div class="legend">%s</div>
 <div class="bar"><button class="secondary" onclick="resetLayout()">Reset layout</button><span class="sub">Drag panels to arrange them - positions are remembered.</span></div>
 %s
 <script>%s</script>
 </body>
-</html>""" % (CSS, html.escape(last), " ".join(legend_items), "".join(parts), script)
+</html>""" % (THEME_BOOT, CSS, html.escape(last), THEME_CONTROL, " ".join(legend_items), "".join(parts), script)
 
 
 # ---------------------------------------------------------------------------
@@ -1414,7 +1493,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):
-            page = LIST_PAGE.replace("__CSS__", CSS).replace("__CLASSES__", json.dumps(CLASSES))
+            page = (LIST_PAGE.replace("__CSS__", CSS)
+                    .replace("__CLASSES__", json.dumps(CLASSES))
+                    .replace("__THEME_BOOT__", THEME_BOOT)
+                    .replace("__THEME_CONTROL__", THEME_CONTROL)
+                    .replace("__THEME_JS__", THEME_JS))
             self._send(page, "text/html; charset=utf-8")
         elif self.path == "/map":
             self._send(render_map_page(), "text/html; charset=utf-8")
