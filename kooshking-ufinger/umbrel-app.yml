@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.3"
+version: "1.0.4"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -16,9 +16,12 @@ description: >-
   fully standalone - it needs no other app or service.
 
 
-  The web UI shows one table: IP, name, type, open ports with service
-  names, MAC, vendor, first seen, last seen and online/offline status.
-  Every device can be renamed and reclassified in the UI; your edits are
+  The web UI shows one table: IP, name, type, location, open ports with
+  service names, MAC, vendor, first seen, last seen and online/offline
+  status. Web ports (HTTP/HTTPS and Synology DSM) are clickable links
+  that open the device's web UI in a new tab. Every device can be
+  renamed and reclassified in the UI, and given a free-text location
+  (e.g. "Living Room"); your edits are
   stored by MAC address and are never overwritten by later scans, and you
   can revert a device to its auto guess at any time. A second page draws a
   network map: your gateway in the centre, devices grouped and
@@ -46,6 +49,12 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.4: web ports in the device table (HTTP, HTTPS and Synology DSM)
+  are now clickable links that open the device's web UI in a new
+  browser tab, and a new Location column lets you key in a free-text
+  location per device (e.g. "Living Room") - stored by MAC like
+  renames, never overwritten by scans, covered by the edit-refresh
+  guard, and included in sorting and text search.
   1.0.3: both pages now have a Light / Dark / System theme switcher.
   System (the default) follows your browser/OS appearance and switches
   live; an explicit Light or Dark choice is remembered across pages

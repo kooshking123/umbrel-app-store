@@ -51,6 +51,13 @@ PROBE_PORTS = {
     8883: "MQTT (TLS)", 9100: "Raw Printing", 32400: "Plex",
 }
 
+# Ports whose probed service is a web UI -> URL scheme for the clickable
+# browse links in the device table. Derived from the PROBE_PORTS labels:
+# "HTTP" ports are plain http, "HTTPS" ports are https, and Synology DSM
+# uses http on 5000 and https on 5001.
+WEB_SCHEMES = {80: "http", 443: "https", 5000: "http", 5001: "https",
+               8000: "http", 8080: "http", 8443: "https"}
+
 IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 MAC_RE = re.compile(r"^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$")
 
@@ -811,6 +818,7 @@ def do_scan():
                     "guess_reason": rec["guess_reason"],
                     "custom_name": existing.get("custom_name") if existing else None,
                     "custom_class": existing.get("custom_class") if existing else None,
+                    "custom_location": existing.get("custom_location") if existing else None,
                     "first_seen": existing["first_seen"] if existing else now,
                     "last_seen": now, "online": True,
                 }
@@ -852,8 +860,14 @@ def effective(rec):
     out["name"] = rec.get("custom_name") or rec.get("guess_name") or "Unknown Device"
     out["class"] = rec.get("custom_class") or rec.get("guess_class") or "Unknown"
     out["customised"] = bool(rec.get("custom_name") or rec.get("custom_class"))
-    out["ports"] = [{"port": p, "service": PROBE_PORTS.get(p, "")}
-                    for p in rec.get("open_ports", [])]
+    out["location"] = rec.get("custom_location") or ""
+    out["ports"] = []
+    for p in rec.get("open_ports", []):
+        entry = {"port": p, "service": PROBE_PORTS.get(p, "")}
+        scheme = WEB_SCHEMES.get(p)
+        if scheme:
+            entry["url"] = "%s://%s:%d" % (scheme, rec["ip"], p)
+        out["ports"].append(entry)
     return out
 
 
@@ -916,6 +930,9 @@ CSS = """
   .small { color: var(--muted); font-size: 12px; }
   .badge { background: var(--badge-bg); color: var(--badge-text); border-radius: 6px; padding: 1px 6px; font-size: 11px; margin-left: 6px; }
   .ports { font-size: 12px; color: var(--ports); line-height: 1.5; }
+  .ports a { color: var(--accent); text-decoration: none; }
+  .ports a:hover { text-decoration: underline; }
+  .locbtn { padding: 3px 8px; font-size: 12px; }
   input[type=text], select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 13px; }
   .legend { padding: 0 24px 8px; font-size: 13px; color: var(--ports); }
   .legend .dot { margin: 0 5px 0 14px; }
@@ -1002,7 +1019,7 @@ __THEME_BOOT__
   <button id="scanbtn" onclick="scanNow()">Scan now</button>
 </div>
 <div class="bar">
-  <input type="text" id="f-text" placeholder="Search name, IP, MAC or vendor" size="30">
+  <input type="text" id="f-text" placeholder="Search name, IP, MAC, vendor or location" size="34">
   <select id="f-type"></select>
   <select id="f-status">
     <option value="all">All statuses</option>
@@ -1013,7 +1030,7 @@ __THEME_BOOT__
   <span id="showing" class="sub"></span>
 </div>
 <table>
-  <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th><th></th></tr></thead>
+  <thead><tr><th data-sort="status">Status<span class="arrow"></span></th><th data-sort="ip">IP<span class="arrow"></span></th><th data-sort="name">Name<span class="arrow"></span></th><th data-sort="type">Class<span class="arrow"></span></th><th data-sort="location">Location<span class="arrow"></span></th><th data-sort="ports">Open ports<span class="arrow"></span></th><th data-sort="mac">MAC<span class="arrow"></span></th><th data-sort="vendor">Vendor<span class="arrow"></span></th><th data-sort="first">First seen<span class="arrow"></span></th><th data-sort="last">Last seen<span class="arrow"></span></th><th></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <script>
@@ -1063,6 +1080,7 @@ function compareDs(a, b) {
     case "ip": r = Number(a.ipkey) - Number(b.ipkey); break;
     case "name": r = natCmp(a.name, b.name); break;
     case "type": r = natCmp(a.type, b.type); break;
+    case "location": r = natCmp(a.location, b.location); break;
     case "vendor": r = natCmp(a.vendor, b.vendor); break;
     case "mac": r = natCmp(a.mac, b.mac); break;
     case "ports": r = (Number(a.portcount) - Number(b.portcount)) || (Number(a.portmin) - Number(b.portmin)); break;
@@ -1125,7 +1143,10 @@ function applySortFilter() {
   });
 }
 function rowHtml(d, i) {
-  const ports = d.ports.length ? d.ports.map(p => esc(p.port + (p.service ? " " + p.service : ""))).join(" &middot; ") : "-";
+  const ports = d.ports.length ? d.ports.map(p => {
+    const label = esc(p.port + (p.service ? " " + p.service : ""));
+    return p.url ? '<a href="' + escAttr(p.url) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>" : label;
+  }).join(" &middot; ") : "-";
   const badge = d.customised ? '<span class="badge">edited</span>' : "";
   const host = d.hostname && d.hostname !== d.name ? '<div class="small">host: ' + esc(d.hostname) + "</div>" : "";
   const portNums = d.ports.map(p => p.port);
@@ -1133,6 +1154,7 @@ function rowHtml(d, i) {
     ' data-ipkey="' + ipKeyOf(d.ip) + '"' +
     ' data-name="' + escAttr(d.name) + '"' +
     ' data-type="' + escAttr(d.class) + '"' +
+    ' data-location="' + escAttr(d.location || "") + '"' +
     ' data-vendor="' + escAttr(d.vendor || "") + '"' +
     ' data-mac="' + escAttr(d.mac) + '"' +
     ' data-portcount="' + portNums.length + '"' +
@@ -1140,12 +1162,13 @@ function rowHtml(d, i) {
     ' data-first="' + (d.first_seen || 0) + '"' +
     ' data-last="' + (d.last_seen || 0) + '"' +
     ' data-online="' + (d.online ? "1" : "0") + '"' +
-    ' data-search="' + escAttr((d.name + " " + d.ip + " " + d.mac + " " + (d.vendor || "")).toLowerCase()) + '"';
+    ' data-search="' + escAttr((d.name + " " + d.ip + " " + d.mac + " " + (d.vendor || "") + " " + (d.location || "")).toLowerCase()) + '"';
   return "<tr" + attrs + (d.online ? "" : ' class="off-row"') + ">" +
     "<td><span class='dot " + (d.online ? "on" : "off") + "'></span>" + (d.online ? "Online" : "Offline") + "</td>" +
     "<td class='mono'>" + esc(d.ip) + "</td>" +
     '<td id="name-' + i + '"><strong>' + esc(d.name) + "</strong>" + badge + host + "</td>" +
     '<td id="class-' + i + '">' + esc(d.class) + '<div class="small">' + esc(d.guess_reason || "") + "</div></td>" +
+    '<td id="loc-' + i + '">' + locHtml(d, i) + "</td>" +
     '<td class="ports">' + ports + "</td>" +
     "<td class='mono'>" + esc(d.mac) + "</td>" +
     "<td>" + esc(d.vendor || "-") + "</td>" +
@@ -1154,7 +1177,41 @@ function rowHtml(d, i) {
     '<td id="act-' + i + '"><button class="secondary" onclick="editRow(' + i + ')">Edit</button>' +
     (d.customised ? ' <button class="secondary" onclick="revertRow(' + i + ')">Revert</button>' : "") + "</td></tr>";
 }
+function locHtml(d, i) {
+  const txt = d.location ? esc(d.location) : '<span class="small">-</span>';
+  return txt +
+    ' <button class="secondary locbtn" onclick="editLocation(' + i + ')">Edit</button>' +
+    (d.location ? ' <button class="secondary locbtn" onclick="clearLocation(' + i + ')">Clear</button>' : "");
+}
+function editLocation(i) {
+  if (editing >= 0) return;  // another edit is open; the refresh guard owns the table
+  const d = devices[i];
+  editing = i;
+  document.getElementById("loc-" + i).innerHTML =
+    '<input type="text" id="edit-loc-' + i + '" value="' + escAttr(d.location || "") + '" maxlength="64" size="12" placeholder="e.g. Living Room">' +
+    ' <button class="locbtn" onclick="saveLocation(' + i + ')">Save</button>' +
+    ' <button class="secondary locbtn" onclick="cancelEdit()">Cancel</button>';
+  const inp = document.getElementById("edit-loc-" + i);
+  inp.focus();
+  inp.select();
+}
+async function saveLocation(i) {
+  const d = devices[i];
+  const loc = document.getElementById("edit-loc-" + i).value.trim();
+  await fetch("/api/device/location", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mac: d.mac, location: loc }) });
+  editing = -1;
+  refresh();
+}
+async function clearLocation(i) {
+  if (editing >= 0) return;
+  const d = devices[i];
+  await fetch("/api/device/location", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mac: d.mac, location: "" }) });
+  refresh();
+}
 function editRow(i) {
+  if (editing >= 0) return;  // another edit is open; the refresh guard owns the table
   const d = devices[i];
   editing = i;
   document.getElementById("name-" + i).innerHTML =
@@ -1180,6 +1237,7 @@ function cancelEdit() {
   refresh();
 }
 async function revertRow(i) {
+  if (editing >= 0) return;  // an edit is open; let it finish first
   const d = devices[i];
   await fetch("/api/device/reset", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mac: d.mac }) });
@@ -1546,6 +1604,18 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 rec["custom_name"] = None
                 rec["custom_class"] = None
+                save_state()
+            self._json({"ok": True})
+        elif self.path == "/api/device/location":
+            body = self._read_json()
+            mac = (body.get("mac") or "").lower()
+            location = (body.get("location") or "").strip()[:64]
+            with state_lock:
+                rec = state["devices"].get(mac)
+                if rec is None:
+                    self._json({"ok": False, "error": "unknown device"}, 404)
+                    return
+                rec["custom_location"] = location or None
                 save_state()
             self._json({"ok": True})
         elif self.path == "/api/device/position":

@@ -17,12 +17,15 @@ for the guess.
 
 Pages:
 
-- `/` — device table: IP, name, class (+reason), open ports with service
-  names, MAC, vendor, first/last seen, status. Columns are sortable
-  (click a header) and the table can be filtered by free-text search,
-  device type and status. Devices can be renamed and
-  reclassified inline; edits are keyed by MAC, persist across scans and
-  restarts, and can be reverted to the auto guess.
+- `/` — device table: IP, name, class (+reason), location, open ports
+  with service names, MAC, vendor, first/last seen, status. Web ports
+  (HTTP, HTTPS and Synology DSM) are clickable links that open the
+  device's web UI in a new browser tab. Columns are sortable (click a
+  header) and the table can be filtered by free-text search (which also
+  matches the location text), device type and status. Devices can be
+  renamed and reclassified inline, and given a free-text location;
+  edits are keyed by MAC, persist across scans and restarts, and can be
+  reverted/cleared.
 - `/map` — server-rendered SVG network map: gateway in the centre,
   devices grouped and colour-coded by class around it. Panels are sized
   to fit full device names and auto-decluttered so they never overlap;
@@ -38,11 +41,11 @@ folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.3` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.4` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.3 .
+docker build -t ufinger:1.0.4 .
 ```
 
 ## Configuration (environment variables)
