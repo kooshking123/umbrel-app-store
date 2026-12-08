@@ -360,12 +360,14 @@ folder picker starts there), `data/app` holds BookOrbit's own data and
 the app removes its data directory, so copy `data/` first if you want
 to keep the library.
 
-Two read-only mounts sit alongside the books folder: LazyLibrarian's
-download folder (`home/Downloads/books` on the Umbrel) at
-`/books/lazylibrarian`, so books LazyLibrarian downloads can be added
-as a BookOrbit library straight from the folder picker, and the Umbrel
-home folder at `/books/umbrel` as a generic mount for browsing other
-locations. BookOrbit cannot modify files in either mount.
+Two read-only mounts sit alongside the books folder: the Umbrel home
+folder at `/books/umbrel`, a generic mount for browsing other
+locations (LazyLibrarian's downloads live under `home/Downloads/books`,
+so they are picked as `/books/umbrel/Downloads/books`), and the
+DiskStation network folder shared by the Umbrel Files app at
+`/books/diskstation`, so a share on the NAS — such as its `books`
+share — can be added as a library. BookOrbit cannot modify files in
+either mount.
 
 The package also publishes a direct port, **8051**, alongside the
 Umbrel proxy port. The BookOrbit mobile apps cannot pass Umbrel's
