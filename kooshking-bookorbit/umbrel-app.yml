@@ -4,7 +4,7 @@ category: media
 name: BookOrbit
 version: "3.10.0"
 tagline: Your reading space for ebooks, audiobooks and comics
-icon: https://github.com/bookorbit.png
+icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-bookorbit/icon.png
 description: >-
   BookOrbit is a self-hosted library and reading platform for ebooks, PDFs,
   audiobooks and comics. It organises your collection with rich metadata,

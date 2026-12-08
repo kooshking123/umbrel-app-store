@@ -311,7 +311,7 @@ referenced from the app manifest.
 
 ## BookOrbit (`kooshking-bookorbit`)
 
-<img src="https://github.com/bookorbit.png" alt="BookOrbit app icon" width="160">
+<img src="kooshking-bookorbit/icon.png" alt="BookOrbit app icon" width="160">
 
 **A self-hosted library and reading platform for ebooks, PDFs,
 audiobooks and comics, running on your Umbrel.** BookOrbit organises
