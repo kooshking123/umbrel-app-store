@@ -647,7 +647,11 @@ def _fetch_title(ip, port, use_tls):
                 conn = http.client.HTTPSConnection(ip, port, timeout=1.5, context=ctx)
             else:
                 conn = http.client.HTTPConnection(ip, port, timeout=1.5)
-            conn.request("GET", path, headers={"User-Agent": "uFinger"})
+            # Accept-Encoding: identity - some servers (AxeOS on the
+            # miners) gzip their pages even when never asked, and the
+            # raw gzip bytes defeat the <title> search below.
+            conn.request("GET", path, headers={"User-Agent": "uFinger",
+                                               "Accept-Encoding": "identity"})
             resp = conn.getresponse()
             body = resp.read(65536).decode("utf-8", "replace")
             status = resp.status
@@ -673,6 +677,54 @@ def http_title(ip, open_ports):
             if title:
                 return title
     return ""
+
+
+def miner_api_probe(ip):
+    """Identify miners by their HTTP APIs. AxeOS-family devices
+    (NerdQAxe, Bitaxe, ...) and NMminers serve JS single-page web UIs
+    whose page titles carry no usable fingerprint - AxeOS answers
+    with a gzipped app shell, NMminer with a 'Loading...' redirect
+    page - so the title/blob checks in classify() never fire for
+    them and they fall through to the Espressif vendor rule. Their
+    APIs do identify them. Returns (product_label, hostname), or
+    (None, "") when neither API answers. A transport error is
+    retried once after a short pause: these are small ESP32 web
+    servers and a first attempt can land while the device is still
+    busy. An HTTP answer (even a 404) is final - no retry."""
+    def get(path):
+        for attempt in range(2):
+            try:
+                conn = http.client.HTTPConnection(ip, 80, timeout=2)
+                conn.request("GET", path, headers={"User-Agent": "uFinger"})
+                resp = conn.getresponse()
+                body = resp.read(65536).decode("utf-8", "replace")
+                status = resp.status
+                conn.close()
+                return body if status == 200 else None
+            except (OSError, http.client.HTTPException):
+                if attempt == 0:
+                    time.sleep(0.3)
+        return None
+
+    body = get("/api/system/info")
+    if body:
+        try:
+            info = json.loads(body)
+            model = (info.get("deviceModel") or "").strip()
+            if model:
+                return model, (info.get("hostname") or "").strip()
+        except ValueError:
+            pass
+    body = get("/swarm")
+    if body:
+        try:
+            swarm = json.loads(body)
+            if isinstance(swarm, dict) and "summary" in swarm \
+                    and "devices" in swarm:
+                return "NMminer", ""
+        except ValueError:
+            pass
+    return None, ""
 
 
 # ---------------------------------------------------------------------------
@@ -930,7 +982,12 @@ def load_state():
                     vocab.append(loc)
             state["locations"] = vocab
             for rec in state["devices"].values():
-                rec["online"] = False
+                # Keep the saved online state across a restart: the
+                # first scan runs immediately and do_scan()'s
+                # missed-scan grace corrects stale entries; forcing
+                # False here would flash every device offline in the
+                # UI after each restart.
+                rec.setdefault("missed_scans", 0)
     except (OSError, ValueError):
         pass
 
@@ -941,6 +998,11 @@ def load_state():
 
 def enrich(rec, ssdp_info, gateway_ip):
     ip = rec["ip"]
+    # Probe the miner APIs first, while the device is fresh: the
+    # port sweep and title fetch below can leave a small ESP32 web
+    # server too busy to answer, and the miners' web UIs carry no
+    # fingerprint for classify() to find (see miner_api_probe).
+    miner_product, api_hostname = miner_api_probe(ip)
     ports = probe_ports(ip)
     mdns = mdns_reverse_name(ip)
     nbstat = nbstat_name(ip)
@@ -957,6 +1019,14 @@ def enrich(rec, ssdp_info, gateway_ip):
         "nbstat": nbstat, "mdns": mdns,
     }
     cls, reason, product = classify(sig)
+    if miner_product and cls != "Router":
+        # An API that identifies the device as a miner is stronger
+        # evidence than any title/vendor heuristic.
+        cls = "Miner"
+        reason = "Miner API identifies it as %s" % miner_product
+        product = miner_product
+        if api_hostname and not sig["mdns"]:
+            sig["mdns"] = api_hostname
     hostname = ""
     cleaned_cands = [clean_hostname(c) for c in
                      (sig["nbstat"], sig["mdns"], sig["ssdp_friendly"])]
@@ -1017,6 +1087,66 @@ def do_scan():
                 except Exception as exc:
                     print("enrich error:", exc, flush=True)
         announced = sniffer.stop()
+        # Liveness fallback for known devices the ARP sweep missed.
+        # Sleepy WiFi devices (the ESP32 miners especially) routinely
+        # fail to answer arp-scan's broadcast probes while being
+        # perfectly alive, so one missed sweep must not mark a device
+        # offline. Evidence, strongest first: the device announced
+        # itself during this scan (sniffer), or it answers a TCP
+        # connect on one of its known open ports. The neighbour table
+        # alone is soft evidence - entries linger after a device
+        # leaves - so it holds the current state without counting a
+        # miss. Only a device with no evidence at all accrues a miss,
+        # and it goes offline on the second consecutive miss.
+        with state_lock:
+            known = {mac: (rec.get("ip"), list(rec.get("open_ports") or []),
+                           rec.get("vendor", ""))
+                     for mac, rec in state["devices"].items()}
+        alive, soft, to_probe = set(), set(), []
+        for mac in known:
+            if mac in enriched:
+                continue
+            if mac in announced:
+                alive.add(mac)
+            elif mac in neigh:
+                soft.add(mac)
+            else:
+                to_probe.append(mac)
+
+        def _tcp_alive(mac):
+            ip, ports = known[mac][0], known[mac][1]
+            if not ip:
+                return False
+            for port in (ports or [80, 443]):
+                try:
+                    with socket.create_connection((ip, port), timeout=1.5):
+                        return True
+                except OSError:
+                    continue
+            return False
+
+        if to_probe:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                for mac, ok in zip(to_probe, pool.map(_tcp_alive, to_probe)):
+                    if ok:
+                        alive.add(mac)
+        # Enrich the proven-alive devices too, so their ports, titles
+        # and classification refresh on the same scan instead of
+        # waiting for a lucky ARP sweep (this is what lets the miners'
+        # API probe in enrich() reclassify them deterministically).
+        extra = [mac for mac in alive if mac not in enriched]
+        if extra:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                futures = {pool.submit(enrich,
+                                       {"ip": known[mac][0], "mac": mac,
+                                        "vendor": known[mac][2]},
+                                       ssdp_info, gateway_ip): mac
+                           for mac in extra}
+                for fut in concurrent.futures.as_completed(futures):
+                    try:
+                        enriched[futures[fut]] = fut.result()
+                    except Exception as exc:
+                        print("enrich error:", exc, flush=True)
         # Disambiguate duplicate auto names deterministically (by MAC).
         by_name = {}
         for mac in sorted(enriched):
@@ -1028,7 +1158,18 @@ def do_scan():
         with state_lock:
             state["gateway_ip"] = gateway_ip
             for mac, rec in state["devices"].items():
-                rec["online"] = mac in enriched
+                if mac in enriched:
+                    continue  # rebuilt below, online with a fresh record
+                if mac in alive:
+                    rec["online"] = True
+                    rec["missed_scans"] = 0
+                    rec["last_seen"] = now
+                elif mac in soft:
+                    rec.setdefault("missed_scans", 0)
+                else:
+                    rec["missed_scans"] = rec.get("missed_scans", 0) + 1
+                    if rec["missed_scans"] >= 2:
+                        rec["online"] = False
             for mac, rec in enriched.items():
                 existing = state["devices"].get(mac)
                 # Multi-homed attribution: keep every observed IP for
@@ -1064,7 +1205,7 @@ def do_scan():
                     "custom_class": existing.get("custom_class") if existing else None,
                     "custom_location": existing.get("custom_location") if existing else None,
                     "first_seen": existing["first_seen"] if existing else now,
-                    "last_seen": now, "online": True,
+                    "last_seen": now, "online": True, "missed_scans": 0,
                 }
             state["last_scan"] = now
             save_state()

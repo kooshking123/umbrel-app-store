@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.7"
+version: "1.0.9"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -16,15 +16,9 @@ description: >-
   fully standalone - it needs no other app or service.
 
 
-  The web UI shows one table: IP, name, type, location, open ports with
-  service names, MAC, vendor, first seen, last seen and online/offline
-  status. Web ports (HTTP/HTTPS and Synology DSM) are clickable links
-  that open the device's web UI in a new tab. Every device can be
-  renamed and reclassified (click its name or type in the table to
-  edit), and given a location
-  (e.g. "Living Room") - the location editor offers the locations
-  already in use to pick from, or you can type a new one to add it to
-  the list; your edits are
+  The web UI shows one table: IP, name, type, open ports with service
+  names, MAC, vendor, first seen, last seen and online/offline status.
+  Every device can be renamed and reclassified in the UI; your edits are
   stored by MAC address and are never overwritten by later scans, and you
   can revert a device to its auto guess at any time. A second page draws a
   network map: your gateway in the centre, devices grouped and
@@ -52,44 +46,13 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
-  1.0.7: fixed IP attribution for multi-homed devices (e.g. a
-  Raspberry Pi connected by both Ethernet and Wi-Fi): uFinger now
-  records every IP a device is seen at, cross-checks the device's
-  own ARP announcements and the kernel neighbour table to pick the
-  address that really belongs to each interface, and shows any
-  additional addresses as a subtle "also" line under the primary IP.
-  1.0.6: the Location editor is now a combobox - it offers the
-  locations already in use (Living Room, Study Room, ...) to pick
-  from, and typing a new one adds it to the list for next time. The
-  list is remembered even when no device currently uses a location,
-  and clearing a device's location does not remove it from the list.
-  1.0.5: the device table is decluttered - the always-visible Edit,
-  Clear and Revert buttons are gone, so data cells show clean data
-  only. Click a device's name, type or location to open its editor
-  (editable values show a faint pencil on hover); Save, Cancel and,
-  where they apply, Revert and Clear now live inside the editor.
-  1.0.4: web ports in the device table (HTTP, HTTPS and Synology DSM)
-  are now clickable links that open the device's web UI in a new
-  browser tab, and a new Location column lets you key in a free-text
-  location per device (e.g. "Living Room") - stored by MAC like
-  renames, never overwritten by scans, covered by the edit-refresh
-  guard, and included in sorting and text search.
-  1.0.3: both pages now have a Light / Dark / System theme switcher.
-  System (the default) follows your browser/OS appearance and switches
-  live; an explicit Light or Dark choice is remembered across pages
-  and reloads. The network map panels, text and lines theme too.
-  1.0.2: the device table is now sortable (click any column header)
-  and filterable (free-text search plus type and status filters, with
-  a results count), and a rename/reclassify edit is no longer
-  cancelled by the page's auto-refresh - refreshes are deferred
-  until the edit is saved or cancelled. 1.0.1: network map panels are sized to fit full device names, are
-  auto-decluttered so they never overlap, and can be dragged to arrange
-  them by hand - positions are remembered per device, with a Reset
-  layout button to return to the automatic layout. 1.0.0: initial
-  release: ARP discovery of the local subnet; standalone
-  identification from OUI vendor, NetBIOS/mDNS hostnames, UPnP
-  descriptions, page titles and open ports; best-guess names and device
-  types with reasons; open-port display; rename/reclassify in the UI with
-  edits persisted by MAC; graphical network map page; 15-minute
-  auto-scan; persistent device history.
+  1.0.9: Fixed false "offline" reports for sleepy WiFi devices (the
+  ESP32 miners especially): a device the ARP sweep misses is now
+  checked against the scan's own ARP announcements and a TCP connect
+  on its known open ports, and only goes offline after two
+  consecutive missed scans. Miners are now detected via their HTTP
+  APIs (AxeOS /api/system/info, NMminer /swarm) - their web UIs carry
+  no fingerprint - and classified as Miners with their real names.
+  Saved online state now survives restarts, and page-title fetching
+  asks for uncompressed pages so gzipped UIs identify properly.
 gallery: []
