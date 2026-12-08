@@ -360,6 +360,13 @@ folder picker starts there), `data/app` holds BookOrbit's own data and
 the app removes its data directory, so copy `data/` first if you want
 to keep the library.
 
+Two read-only mounts sit alongside the books folder: LazyLibrarian's
+download folder (`home/Downloads/books` on the Umbrel) at
+`/books/lazylibrarian`, so books LazyLibrarian downloads can be added
+as a BookOrbit library straight from the folder picker, and the Umbrel
+home folder at `/books/umbrel` as a generic mount for browsing other
+locations. BookOrbit cannot modify files in either mount.
+
 Both container images (BookOrbit 3.10.0 and pgvector/pgvector:pg18) are
 published images pinned by digest in `docker-compose.yml`; updating to
 a newer BookOrbit means updating the version in `umbrel-app.yml` and
