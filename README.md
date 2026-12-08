@@ -335,14 +335,23 @@ Add this store to Umbrel as described above, then install **BookOrbit**
 from the Kooshking store; it is served through Umbrel's app proxy on
 port 8050.
 
-**First run:** open BookOrbit straight after installing and complete
-the setup wizard with the bootstrap token `bookorbit-setup`, then
-create your administrator account. Complete setup promptly - the token
-only gates the one-time wizard and has no use afterwards. It is a fixed
-value printed here and in the app listing because it is not a real
-credential; the actual secrets (the PostgreSQL password and the JWT
-signing secret) are derived on the installing device from Umbrel's
-per-app seed (`exports.sh`) and are not stored in this repository.
+**First run:** open BookOrbit straight after installing. The Initial
+setup page asks you to create the first administrator account:
+
+1. **Username / Full name / Email** - your own details.
+2. **Password** - at least 8 characters, with an uppercase letter, a
+   lowercase letter and a digit.
+3. **Setup token** - enter `bookorbit-setup` in the SETUP TOKEN field
+   at the bottom of the form. It must be filled in exactly; submitting
+   with that field empty gives "Invalid setup token".
+4. Click **Create administrator account**.
+
+Complete setup promptly - the token only gates the one-time wizard and
+has no use afterwards. It is a fixed value printed here and in the app
+listing because it is not a real credential; the actual secrets (the
+PostgreSQL password and the JWT signing secret) are derived on the
+installing device from Umbrel's per-app seed (`exports.sh`) and are
+not stored in this repository.
 
 **Where the data lives:** everything persistent sits in the app's
 Umbrel data directory - `data/books` is the books folder (the library
