@@ -32,6 +32,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(os.environ.get("UFINGER_PORT", "8085"))
 SUBNET = os.environ.get("UFINGER_SUBNET", "192.168.0.0/24")
 SCAN_INTERVAL = int(os.environ.get("UFINGER_SCAN_INTERVAL", "900"))
+# Devices not seen for this many days are pruned from the inventory
+# at scan time (0 or negative disables pruning). Devices the user has
+# customised (name, class or location) are never pruned.
+PRUNE_DAYS = int(os.environ.get("UFINGER_PRUNE_DAYS", "30"))
 DATA_DIR = os.environ.get("UFINGER_DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "devices.json")
 OUI_PATH = os.environ.get("UFINGER_OUI_PATH", "/app/oui.txt")
@@ -1207,6 +1211,19 @@ def do_scan():
                     "first_seen": existing["first_seen"] if existing else now,
                     "last_seen": now, "online": True, "missed_scans": 0,
                 }
+            if PRUNE_DAYS > 0:
+                cutoff = now - PRUNE_DAYS * 86400
+                stale = [mac for mac, rec in state["devices"].items()
+                         if rec.get("last_seen", now) < cutoff
+                         and not rec.get("custom_name")
+                         and not rec.get("custom_class")
+                         and not rec.get("custom_location")]
+                for mac in stale:
+                    del state["devices"][mac]
+                    state["positions"].pop(mac, None)
+                if stale:
+                    print("pruned %d stale device(s) unseen for over "
+                          "%d days" % (len(stale), PRUNE_DAYS), flush=True)
             state["last_scan"] = now
             save_state()
         return True

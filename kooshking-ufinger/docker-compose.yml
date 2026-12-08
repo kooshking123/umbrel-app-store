@@ -3,10 +3,10 @@ services:
   server:
     # NOTE: the image is built on David's Umbrel from this folder and
     # pushed to the Umbrel's local registry:
-    #   docker build -t localhost:5000/ufinger:1.0.9 .
-    #   docker push localhost:5000/ufinger:1.0.9
+    #   docker build -t localhost:5000/ufinger:1.0.10 .
+    #   docker push localhost:5000/ufinger:1.0.10
     # The image must exist in that registry before installing.
-    image: localhost:5000/ufinger:1.0.9
+    image: localhost:5000/ufinger:1.0.10
     restart: on-failure
     network_mode: host
     cap_add:
@@ -15,6 +15,7 @@ services:
       - UFINGER_PORT=8085
       - UFINGER_SUBNET=192.168.0.0/24
       - UFINGER_SCAN_INTERVAL=900
+      - UFINGER_PRUNE_DAYS=30
     volumes:
       - ${APP_DATA_DIR}/data:/data
     container_name: kooshking-ufinger_server_1

@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.9"
+version: "1.0.10"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -46,6 +46,8 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.10: Adds configurable auto-prune of devices unseen for 30+
+  days (UFINGER_PRUNE_DAYS; customised devices are never pruned).
   1.0.9: Fixed false "offline" reports for sleepy WiFi devices (the
   ESP32 miners especially): a device the ARP sweep misses is now
   checked against the scan's own ARP announcements and a TCP connect
