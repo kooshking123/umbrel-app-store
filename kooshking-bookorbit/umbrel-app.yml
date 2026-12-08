@@ -1,0 +1,51 @@
+manifestVersion: 1
+id: kooshking-bookorbit
+category: media
+name: BookOrbit
+version: "3.10.0"
+tagline: Your reading space for ebooks, audiobooks and comics
+icon: https://github.com/bookorbit.png
+description: >-
+  BookOrbit is a self-hosted library and reading platform for ebooks, PDFs,
+  audiobooks and comics. It organises your collection with rich metadata,
+  tracks reading progress across devices, and reads everything back in the
+  browser - with sync and apps for iPhone, Apple Watch, Kobo and KOReader,
+  plus an OPDS feed for reader apps.
+
+
+  First-run setup: open BookOrbit straight after installing and complete
+  the setup wizard using the bootstrap token below, then create your
+  administrator account. Complete setup promptly - the token only gates
+  the one-time wizard and has no use afterwards.
+
+  Bootstrap token: bookorbit-setup
+
+
+  Your books live in the app's data folder (the "books" folder inside the
+  app data directory). In BookOrbit's library settings, add library
+  folders from there - the folder picker starts at /books. BookOrbit can
+  also migrate libraries from BookLore and other sources; see the
+  BookOrbit documentation.
+
+
+  BookOrbit is served through Umbrel's app proxy, so your Umbrel login
+  protects it. The package runs BookOrbit with its own PostgreSQL
+  (pgvector) database; the database password and the sign-in token secret
+  are derived from your Umbrel's per-app seed and never leave your device.
+developer: BookOrbit
+website: https://bookorbit.app/
+dependencies: []
+repo: https://github.com/bookorbit/bookorbit
+support: https://github.com/bookorbit/bookorbit/issues
+port: 8050
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+torOnly: false
+submitter: kooshking
+submission: https://github.com/kooshking123/umbrel-app-store
+releaseNotes: >-
+  Initial release: BookOrbit 3.10.0 packaged for Umbrel with its
+  PostgreSQL (pgvector) database. One-time setup wizard bootstrap token:
+  bookorbit-setup.
+gallery: []

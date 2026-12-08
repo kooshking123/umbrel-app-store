@@ -1,0 +1,67 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: kooshking-bookorbit_app_1
+      APP_PORT: 3000
+
+  app:
+    image: ghcr.io/bookorbit/bookorbit:3.10.0@sha256:507a84c08c100244c27bce68ce59670da5dc8c3bc9054dd4aea3630977c42885
+    restart: on-failure
+    init: true
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgres://bookorbit:${APP_KOOSHKING_BOOKORBIT_POSTGRES_PASSWORD}@postgres:5432/bookorbit
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=bookorbit
+      - POSTGRES_PASSWORD=${APP_KOOSHKING_BOOKORBIT_POSTGRES_PASSWORD}
+      - POSTGRES_DB=bookorbit
+      - JWT_SECRET=${APP_KOOSHKING_BOOKORBIT_JWT_SECRET}
+      # One-time setup wizard token (documented in the app listing). It only
+      # gates the first-run wizard; it is useless once the admin account
+      # exists, so a fixed value is safe for this package.
+      - SETUP_BOOTSTRAP_TOKEN=bookorbit-setup
+      - APP_URL=http://${DEVICE_DOMAIN_NAME}:${APP_PROXY_PORT}
+      - PUID=1000
+      - PGID=1000
+      - LIBRARY_BROWSE_ROOT=/books
+    volumes:
+      - ${APP_DATA_DIR}/data/books:/books
+      - ${APP_DATA_DIR}/data/app:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    restart: on-failure
+    environment:
+      - POSTGRES_USER=bookorbit
+      - POSTGRES_PASSWORD=${APP_KOOSHKING_BOOKORBIT_POSTGRES_PASSWORD}
+      - POSTGRES_DB=bookorbit
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      start_period: 20s
+      interval: 10s
+      retries: 10
+      timeout: 5s
