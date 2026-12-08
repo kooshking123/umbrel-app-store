@@ -37,13 +37,12 @@ services:
     volumes:
       - ${APP_DATA_DIR}/data/books:/books
       - ${APP_DATA_DIR}/data/app:/data
-      # Read-only browsing mounts, placed under /books so the library folder
-      # picker (LIBRARY_BROWSE_ROOT=/books) can reach them: the Umbrel home
-      # folder as a generic mount for browsing other locations (LazyLibrarian's
-      # downloads are under home/Downloads/books), and the DiskStation network
-      # folder shared by the Umbrel Files app.
-      - ${UMBREL_ROOT}/home:/books/umbrel:ro
-      - ${UMBREL_ROOT}/network/DISKSTATION.local:/books/diskstation:ro
+      # One read-only browsing mount: the whole Umbrel root folder, placed
+      # under /books so the library folder picker (LIBRARY_BROWSE_ROOT=/books)
+      # can reach it. Everything the Umbrel can see sits under it — the home
+      # folder (home/Downloads/books for LazyLibrarian), network shares
+      # (network/DISKSTATION.local) and external drives (external/).
+      - ${UMBREL_ROOT}:/books/umbrel-root:ro
     read_only: true
     tmpfs:
       - /tmp
