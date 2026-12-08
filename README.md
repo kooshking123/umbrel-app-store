@@ -1,17 +1,18 @@
 # Kooshking Umbrel Community App Store
 
-A community Umbrel app store. It currently ships three apps:
+A community Umbrel app store. It currently ships four apps:
 
 - **TeslaMate** (`kooshking-teslamate`) — one-click TeslaMate for Umbrel.
 - **uFinger** (`kooshking-ufinger`) — a tiny Fing-like scanner for your local network.
 - **OnlineWiki** (`kooshking-onlinewiki`) — a lightweight self-hosted wiki with WYSIWYG editing and flat-file storage.
+- **BookOrbit** (`kooshking-bookorbit`) — a self-hosted library and reading platform for ebooks, audiobooks and comics.
 
 ## Add this store to Umbrel
 
 1. Open the **App Store** in umbrelOS.
 2. Click the **⋯** menu (top right) → **Community App Stores**.
 3. Add the store URL: `https://github.com/kooshking123/umbrel-app-store`
-4. Open the **Kooshking** store and install the app you want (TeslaMate, uFinger or OnlineWiki).
+4. Open the **Kooshking** store and install the app you want (TeslaMate, uFinger, OnlineWiki or BookOrbit).
 
 Community app stores are not verified or vetted by the Umbrel team.
 Review the source in this repository before installing, as with any
@@ -307,3 +308,50 @@ package was built from OnlineWiki `main` @
 open-book logo in the store's shared neon theme style, kept as
 `icon.png` in the app folder (`kooshking-onlinewiki/icon.png`) and
 referenced from the app manifest.
+
+## BookOrbit (`kooshking-bookorbit`)
+
+<img src="https://github.com/bookorbit.png" alt="BookOrbit app icon" width="160">
+
+**A self-hosted library and reading platform for ebooks, PDFs,
+audiobooks and comics, running on your Umbrel.** BookOrbit organises
+your collection with rich metadata, tracks reading progress across
+devices, and reads everything back in the browser - with sync and apps
+for iPhone, Apple Watch, Kobo and KOReader, plus an OPDS feed for
+reader apps. This repository only *packages* BookOrbit for Umbrel;
+BookOrbit itself is by the BookOrbit project and is licensed AGPL-3.0
+(see https://github.com/bookorbit/bookorbit).
+
+Key features:
+
+- Built-in web readers for ebooks (EPUB, KEPUB, MOBI, AZW3, FB2), PDFs,
+  comics (CBZ, CBR, CB7) and audiobooks (M4B, MP3, M4A, OPUS, OGG, FLAC).
+- Reading progress synced across web, iOS, Kobo and KOReader.
+- Libraries, metadata management, multiple users and OPDS.
+
+### Installing BookOrbit
+
+Add this store to Umbrel as described above, then install **BookOrbit**
+from the Kooshking store; it is served through Umbrel's app proxy on
+port 8050.
+
+**First run:** open BookOrbit straight after installing and complete
+the setup wizard with the bootstrap token `bookorbit-setup`, then
+create your administrator account. Complete setup promptly - the token
+only gates the one-time wizard and has no use afterwards. It is a fixed
+value printed here and in the app listing because it is not a real
+credential; the actual secrets (the PostgreSQL password and the JWT
+signing secret) are derived on the installing device from Umbrel's
+per-app seed (`exports.sh`) and are not stored in this repository.
+
+**Where the data lives:** everything persistent sits in the app's
+Umbrel data directory - `data/books` is the books folder (the library
+folder picker starts there), `data/app` holds BookOrbit's own data and
+`data/postgres` holds the PostgreSQL (pgvector) database. Uninstalling
+the app removes its data directory, so copy `data/` first if you want
+to keep the library.
+
+Both container images (BookOrbit 3.10.0 and pgvector/pgvector:pg18) are
+published images pinned by digest in `docker-compose.yml`; updating to
+a newer BookOrbit means updating the version in `umbrel-app.yml` and
+the pinned digests together.
