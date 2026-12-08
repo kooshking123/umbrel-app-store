@@ -3,10 +3,10 @@ services:
   server:
     # NOTE: the image is built on David's Umbrel from this folder and
     # pushed to the Umbrel's local registry:
-    #   docker build -t localhost:5000/ufinger:1.0.10 .
-    #   docker push localhost:5000/ufinger:1.0.10
+    #   docker build -t localhost:5000/ufinger:1.0.11 .
+    #   docker push localhost:5000/ufinger:1.0.11
     # The image must exist in that registry before installing.
-    image: localhost:5000/ufinger:1.0.10
+    image: localhost:5000/ufinger:1.0.11
     restart: on-failure
     network_mode: host
     cap_add:

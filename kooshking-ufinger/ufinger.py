@@ -1096,24 +1096,24 @@ def do_scan():
         # fail to answer arp-scan's broadcast probes while being
         # perfectly alive, so one missed sweep must not mark a device
         # offline. Evidence, strongest first: the device announced
-        # itself during this scan (sniffer), or it answers a TCP
-        # connect on one of its known open ports. The neighbour table
-        # alone is soft evidence - entries linger after a device
-        # leaves - so it holds the current state without counting a
-        # miss. Only a device with no evidence at all accrues a miss,
-        # and it goes offline on the second consecutive miss.
+        # itself during this scan (sniffer); it has a complete entry
+        # in the neighbour table read before the sweep (pairings there
+        # are learned from real traffic - a device that has left stops
+        # answering ARP and its entry goes incomplete, so a complete
+        # entry means recently alive); or it answers a TCP connect on
+        # one of its known open ports. Only a device with no evidence
+        # at all accrues a miss, and it goes offline on the second
+        # consecutive miss.
         with state_lock:
             known = {mac: (rec.get("ip"), list(rec.get("open_ports") or []),
                            rec.get("vendor", ""))
                      for mac, rec in state["devices"].items()}
-        alive, soft, to_probe = set(), set(), []
+        alive, to_probe = set(), []
         for mac in known:
             if mac in enriched:
                 continue
-            if mac in announced:
+            if mac in announced or mac in neigh:
                 alive.add(mac)
-            elif mac in neigh:
-                soft.add(mac)
             else:
                 to_probe.append(mac)
 
@@ -1168,8 +1168,6 @@ def do_scan():
                     rec["online"] = True
                     rec["missed_scans"] = 0
                     rec["last_seen"] = now
-                elif mac in soft:
-                    rec.setdefault("missed_scans", 0)
                 else:
                     rec["missed_scans"] = rec.get("missed_scans", 0) + 1
                     if rec["missed_scans"] >= 2:
