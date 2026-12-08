@@ -367,6 +367,13 @@ as a BookOrbit library straight from the folder picker, and the Umbrel
 home folder at `/books/umbrel` as a generic mount for browsing other
 locations. BookOrbit cannot modify files in either mount.
 
+The package also publishes a direct port, **8051**, alongside the
+Umbrel proxy port. The BookOrbit mobile apps cannot pass Umbrel's
+app-auth gate, so point them at `http://<your-umbrel-ip>:8051` and sign
+in with your BookOrbit account. BookOrbit's own login protects the
+port, and it is reachable on your LAN / tailnet only. The web
+dashboard keeps using the proxy port as usual.
+
 Both container images (BookOrbit 3.10.0 and pgvector/pgvector:pg18) are
 published images pinned by digest in `docker-compose.yml`; updating to
 a newer BookOrbit means updating the version in `umbrel-app.yml` and

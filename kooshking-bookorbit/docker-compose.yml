@@ -8,6 +8,12 @@ services:
 
   app:
     image: ghcr.io/bookorbit/bookorbit:3.10.0@sha256:507a84c08c100244c27bce68ce59670da5dc8c3bc9054dd4aea3630977c42885
+    ports:
+      # Direct port for the BookOrbit mobile apps, which cannot pass
+      # Umbrel's app-auth gate on the proxy port (8050). BookOrbit's own
+      # login still protects this port; it is reachable on the LAN /
+      # tailnet only, not published to the internet.
+      - "8051:3000"
     restart: on-failure
     init: true
     environment:
