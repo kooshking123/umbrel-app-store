@@ -1179,7 +1179,12 @@ def do_scan():
         # which absorbs a single flaky scan for sleepy WiFi devices -
         # the ESP32 miners routinely sleep through arp-scan sweeps -
         # while a device that has actually left still goes offline
-        # within a few scans.
+        # within a few scans. Symmetrically (1.0.15), a device that
+        # is offline must make contact in two consecutive scans
+        # before it shows online again (the per-device "pending"
+        # counter), so a device that only blips onto the network -
+        # e.g. a miner cycling on a failing power supply - never
+        # flips online at all.
         with state_lock:
             known = {mac: (rec.get("ip"), list(rec.get("open_ports") or []),
                            rec.get("vendor", ""))
@@ -1256,10 +1261,19 @@ def do_scan():
                 if mac in enriched:
                     continue  # rebuilt below, online with a fresh record
                 if mac in alive:
-                    rec["online"] = True
+                    # TCP contact. The 1.0.15 gate: an offline device
+                    # needs contact in two consecutive scans to come
+                    # back online; this scan only arms its counter.
                     rec["missed_scans"] = 0
                     rec["held"] = False
                     rec["last_seen"] = now
+                    if rec.get("online"):
+                        rec["pending"] = 0
+                    else:
+                        rec["pending"] = (rec.get("pending") or 0) + 1
+                        if rec["pending"] >= 2:
+                            rec["online"] = True
+                            rec["pending"] = 0
                 elif mac in presence and rec.get("online") \
                         and not rec.get("held"):
                     # Presence evidence only: hold the online state
@@ -1270,6 +1284,9 @@ def do_scan():
                     # follow instead of being held online forever.
                     rec["held"] = True
                 else:
+                    # No contact this scan: any pending run of
+                    # consecutive contact scans is broken.
+                    rec["pending"] = 0
                     rec["missed_scans"] = rec.get("missed_scans", 0) + 1
                     if rec["missed_scans"] >= 2:
                         rec["online"] = False
@@ -1294,6 +1311,18 @@ def do_scan():
                 primary = choose_primary(mac, sorted(ips), counts, neigh, announced,
                                          pairings,
                                          existing.get("ip") if existing else rec["ip"])
+                # Online gate (1.0.15): contact in this scan flips a
+                # device online immediately only if it is already
+                # online or brand new; an offline device must first
+                # arm its pending counter and make contact again in
+                # the next scan, so a lone blip never shows online.
+                if existing is None or existing.get("online"):
+                    new_online, new_pending = True, 0
+                else:
+                    new_pending = (existing.get("pending") or 0) + 1
+                    new_online = new_pending >= 2
+                    if new_online:
+                        new_pending = 0
                 state["devices"][mac] = {
                     "ip": primary, "mac": mac, "vendor": rec["vendor"],
                     "ips": sorted(ips, key=_ip_tuple),
@@ -1317,7 +1346,9 @@ def do_scan():
                     "custom_class": existing.get("custom_class") if existing else None,
                     "custom_location": existing.get("custom_location") if existing else None,
                     "first_seen": existing["first_seen"] if existing else now,
-                    "last_seen": now, "online": True, "missed_scans": 0,
+                    "last_seen": now, "online": new_online,
+                    "missed_scans": 0, "pending": new_pending,
+                    "held": False,
                 }
             if PRUNE_DAYS > 0:
                 cutoff = now - PRUNE_DAYS * 86400

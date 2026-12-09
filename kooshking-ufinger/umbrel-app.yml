@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.14"
+version: "1.0.15"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -47,6 +47,12 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.15: Tightened the online check further: a device that is
+  offline must now make contact in two consecutive scans before it
+  shows online again, so a device that only blips onto the network
+  briefly (for example a miner cycling on a failing power supply)
+  stays shown offline. Devices already online are unaffected, and a
+  brand-new device still appears online on first discovery.
   1.0.14: Fixed devices that have left the network being shown
   online indefinitely. A device now counts as online only on actual
   contact (an ARP sweep reply or a successful TCP connection);

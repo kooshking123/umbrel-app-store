@@ -6,7 +6,7 @@ services:
     #   docker build -t localhost:5000/ufinger:1.0.13 .
     #   docker push localhost:5000/ufinger:1.0.13
     # The image must exist in that registry before installing.
-    image: localhost:5000/ufinger:1.0.14
+    image: localhost:5000/ufinger:1.0.15
     restart: on-failure
     network_mode: host
     cap_add:
