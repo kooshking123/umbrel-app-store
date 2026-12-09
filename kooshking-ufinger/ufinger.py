@@ -74,7 +74,44 @@ state = {
     "last_scan": None,  # epoch seconds
     "scanning": False,
     "gateway_ip": None,
+    "scan_interval": None,  # persisted GUI scan-interval override (seconds)
 }
+
+
+def _valid_interval(value):
+    """Return value as an int scan interval if it is a whole number of
+    seconds in [60, 86400], else None. Booleans, NaN and infinities are
+    rejected even though Python's json accepts them."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    iv = int(value)
+    if iv != value or not (60 <= iv <= 86400):
+        return None
+    return iv
+
+
+def _interval_locked():
+    """Effective scan interval in seconds; caller must hold state_lock.
+
+    Resolution order: the persisted GUI setting, then the
+    UFINGER_SCAN_INTERVAL environment value (SCAN_INTERVAL, which
+    itself defaults to 900 when the variable is unset)."""
+    v = _valid_interval(state.get("scan_interval"))
+    return v if v is not None else SCAN_INTERVAL
+
+
+def scan_schedule():
+    """(interval, last_scan, next_scan) for the API and pages.
+
+    next_scan is last_scan + the effective interval; a scan that is
+    triggered manually updates last_scan when it lands, which moves
+    next_scan with it, so manual scans reset the schedule."""
+    with state_lock:
+        interval = _interval_locked()
+        last = state["last_scan"]
+    return interval, last, (last + interval) if last is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -920,6 +957,30 @@ def guess_name(sig, cls, product):
     return "%s (%s)" % (noun, last)
 
 
+def real_discovered_name(sig, product):
+    """The best REAL discovered name in this scan's signals, or "" when
+    the scan only supports a generic guess.
+
+    Mirrors guess_name()'s preference order (discovered hostname, then
+    a meaningful page title, then a recognised product) but stops
+    before the vendor/class fallbacks: a "" result must never overwrite
+    a name learned earlier, because the identification signals (SSDP,
+    mDNS, NBSTAT, page titles) are flaky per-scan while the name they
+    once produced is not."""
+    candidates = [clean_hostname(c) for c in
+                  (sig["ssdp_friendly"], sig["nbstat"], sig["mdns"])]
+    for cleaned in candidates:
+        if len(cleaned) >= 2 and not _serial_like(cleaned):
+            return cleaned
+    title = (sig["title"] or "").strip()
+    if len(title) >= 3 and title.lower() not in GENERIC_TITLES:
+        return title
+    for cleaned in candidates:
+        if len(cleaned) >= 2:
+            return cleaned
+    return product or ""
+
+
 # ---------------------------------------------------------------------------
 # Persistence
 # ---------------------------------------------------------------------------
@@ -930,6 +991,7 @@ def save_state():
     with open(tmp, "w") as fh:
         json.dump({"devices": state["devices"], "positions": state["positions"],
                    "locations": state["locations"],
+                   "scan_interval": state["scan_interval"],
                    "last_scan": state["last_scan"]}, fh, indent=1)
     os.replace(tmp, DB_PATH)
 
@@ -966,6 +1028,7 @@ def load_state():
                     except (TypeError, ValueError):
                         pass
             state["last_scan"] = data.get("last_scan")
+            state["scan_interval"] = _valid_interval(data.get("scan_interval"))
             # Location vocabulary: the stored list first (in its saved
             # order), then any in-use device locations not yet in it -
             # this seeds the vocabulary for data files written before
@@ -992,6 +1055,14 @@ def load_state():
                 # False here would flash every device offline in the
                 # UI after each restart.
                 rec.setdefault("missed_scans", 0)
+                if not rec.get("discovered_name") and rec.get("hostname"):
+                    # Migration: records written before 1.0.12 carry no
+                    # persisted discovered name. If a hostname was ever
+                    # discovered, the stored guess was derived from a
+                    # real discovered signal, so adopt it as the
+                    # discovered name rather than leaving the device
+                    # one flaky scan away from a generic name.
+                    rec["discovered_name"] = rec.get("guess_name") or rec["hostname"]
     except (OSError, ValueError):
         pass
 
@@ -1049,6 +1120,7 @@ def enrich(rec, ssdp_info, gateway_ip):
         "http_title": title,
         "guess_class": cls, "guess_reason": reason,
         "_base_name": guess_name(sig, cls, product),
+        "discovered_name": real_discovered_name(sig, product),
     }
 
 
@@ -1158,6 +1230,16 @@ def do_scan():
         for base, macs in by_name.items():
             for i, mac in enumerate(macs):
                 enriched[mac]["guess_name"] = base if i == 0 else "%s (%d)" % (base, i + 1)
+        # Same disambiguation for real discovered names, so two devices
+        # reporting the same hostname stay distinguishable.
+        by_disc = {}
+        for mac in sorted(enriched):
+            if enriched[mac].get("discovered_name"):
+                by_disc.setdefault(enriched[mac]["discovered_name"], []).append(mac)
+        for base, macs in by_disc.items():
+            for i, mac in enumerate(macs):
+                if i:
+                    enriched[mac]["discovered_name"] = "%s (%d)" % (base, i + 1)
         now = int(time.time())
         with state_lock:
             state["gateway_ip"] = gateway_ip
@@ -1197,7 +1279,16 @@ def do_scan():
                     "ip": primary, "mac": mac, "vendor": rec["vendor"],
                     "ips": sorted(ips, key=_ip_tuple),
                     "ip_counts": counts,
-                    "hostname": rec["hostname"],
+                    # Never downgrade identity: a scan whose flaky
+                    # signals (SSDP/mDNS/NBSTAT/title) came back empty
+                    # must not erase a hostname or real discovered name
+                    # learned by an earlier scan. Only another real
+                    # value replaces the stored one, so an offline
+                    # device keeps the last name it was known by.
+                    "hostname": rec["hostname"] or
+                                (existing.get("hostname") if existing else ""),
+                    "discovered_name": rec.get("discovered_name") or
+                                       (existing.get("discovered_name") if existing else None),
                     "open_ports": rec["open_ports"],
                     "http_title": rec["http_title"],
                     "guess_name": rec["guess_name"],
@@ -1249,8 +1340,23 @@ def do_scan_async():
 
 def scan_loop():
     while True:
+        attempt = time.time()
         _scan_once()
-        time.sleep(SCAN_INTERVAL)
+        # Wait until last_scan + the effective interval, recomputed in
+        # short increments so an interval changed in the GUI takes
+        # effect from the last scan without a restart, and a manual
+        # scan (which moves last_scan) resets the schedule. The base
+        # never precedes this loop's own attempt, so repeated scan
+        # failures cannot spin the loop.
+        while True:
+            with state_lock:
+                last = state["last_scan"]
+                interval = _interval_locked()
+            base = max(last or 0, attempt)
+            remaining = base + interval - time.time()
+            if remaining <= 0:
+                break
+            time.sleep(min(remaining, 5.0))
 
 
 # ---------------------------------------------------------------------------
@@ -1259,7 +1365,10 @@ def scan_loop():
 
 def effective(rec):
     out = dict(rec)
-    out["name"] = rec.get("custom_name") or rec.get("guess_name") or "Unknown Device"
+    # Display precedence: the user's own name, then the persisted real
+    # discovered name, then the (possibly generic) per-scan guess.
+    out["name"] = (rec.get("custom_name") or rec.get("discovered_name")
+                   or rec.get("guess_name") or "Unknown Device")
     out["class"] = rec.get("custom_class") or rec.get("guess_class") or "Unknown"
     out["customised"] = bool(rec.get("custom_name") or rec.get("custom_class"))
     out["location"] = rec.get("custom_location") or ""
@@ -1375,7 +1484,7 @@ CSS = """
   .editable:hover { background: var(--surface); text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
   .editable:hover::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 5px; vertical-align: -1px; background: var(--faint); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E"); mask-size: contain; mask-repeat: no-repeat; }
   .editbtns { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-  input[type=text], select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 13px; }
+  input[type=text], input[type=number], select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 13px; }
   .legend { padding: 0 24px 8px; font-size: 13px; color: var(--ports); }
   .legend .dot { margin: 0 5px 0 14px; }
   .node { cursor: grab; touch-action: none; }
@@ -1459,6 +1568,9 @@ __THEME_BOOT__
   <span id="counts">Loading&hellip;</span>
   <span id="lastscan" class="sub"></span>
   <button id="scanbtn" onclick="scanNow()">Scan now</button>
+  <span class="sub"><label for="interval-min">Scan every</label>
+  <input type="number" id="interval-min" min="1" max="1440" step="1" style="width:4.5em"> min
+  <button class="secondary" id="interval-apply" onclick="applyInterval()">Set</button></span>
 </div>
 <div class="bar">
   <input type="text" id="f-text" placeholder="Search name, IP, MAC, vendor or location" size="34">
@@ -1551,8 +1663,13 @@ async function refresh() {
     data.count_online + " online / " + data.count_total + " known devices";
   document.getElementById("lastscan").textContent =
     (data.scanning ? "Scanning now... " : "") +
-    (data.last_scan ? "Last scan: " + fmt(data.last_scan) : "No scan yet");
+    (data.last_scan ? "Last scan: " + fmt(data.last_scan) : "No scan yet") +
+    (data.next_scan ? " · Next scan: " + fmt(data.next_scan) : "");
   document.getElementById("scanbtn").disabled = data.scanning;
+  const ivIn = document.getElementById("interval-min");
+  if (ivIn && document.activeElement !== ivIn && data.scan_interval) {
+    ivIn.value = Math.round(data.scan_interval / 60);
+  }
   renderRows();
 }
 function renderLocOptions() {
@@ -1700,6 +1817,15 @@ async function scanNow() {
   document.getElementById("scanbtn").disabled = true;
   await fetch("/api/scan", { method: "POST" });
   setTimeout(refresh, 2000);
+}
+async function applyInterval() {
+  const ivIn = document.getElementById("interval-min");
+  const mins = parseInt(ivIn.value, 10);
+  if (!mins || mins < 1 || mins > 1440) { alert("Enter a scan interval between 1 and 1440 minutes"); return; }
+  const r = await fetch("/api/settings/scan-interval", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seconds: mins * 60 }) });
+  if (!r.ok) { alert("Could not save the scan interval"); return; }
+  refresh();
 }
 document.querySelectorAll("th[data-sort]").forEach(th => {
   th.addEventListener("click", () => {
@@ -1851,6 +1977,7 @@ def render_map_page():
         devices = [effective(d) for d in sorted(state["devices"].values(), key=ip_key)]
         gateway_ip = state.get("gateway_ip") or default_gateway()
         last_scan = state["last_scan"]
+        interval = _interval_locked()
         saved = {}
         for m, p in state["positions"].items():
             if isinstance(p, (list, tuple)) and len(p) == 2:
@@ -1950,6 +2077,7 @@ def render_map_page():
             legend_items.append('<span class="dot" style="background:%s"></span>%s (%d)'
                                 % (CLASS_COLORS[cls], html.escape(cls), counts[cls]))
     last = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_scan)) if last_scan else "no scan yet"
+    nxt = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_scan + interval)) if last_scan else "unknown"
     pos_js = json.dumps({m: [round(p[0], 1), round(p[1], 1)] for m, p in pos.items()})
     script = ((MAP_JS + THEME_JS).replace("__POS__", pos_js)
               .replace("__W__", str(MAP_W)).replace("__H__", str(MAP_H)))
@@ -1965,7 +2093,7 @@ def render_map_page():
 <body>
 <header>
   <h1>&#128270; uFinger - Network Map</h1>
-  <div class="sub">Star view from the latest scan (%s). Lines show logical grouping only - not physical switch wiring.</div>
+  <div class="sub">Star view &middot; Last scan: %s &middot; Next scan: %s. Lines show logical grouping only - not physical switch wiring.</div>
 </header>
 <nav><a href="/">Devices</a><a href="/map" class="current">Network Map</a>%s</nav>
 <div class="legend">%s</div>
@@ -1973,7 +2101,7 @@ def render_map_page():
 %s
 <script>%s</script>
 </body>
-</html>""" % (THEME_BOOT, CSS, html.escape(last), THEME_CONTROL, " ".join(legend_items), "".join(parts), script)
+</html>""" % (THEME_BOOT, CSS, html.escape(last), html.escape(nxt), THEME_CONTROL, " ".join(legend_items), "".join(parts), script)
 
 
 # ---------------------------------------------------------------------------
@@ -2019,8 +2147,12 @@ class Handler(BaseHTTPRequestHandler):
             with state_lock:
                 devices = link_multihomed(
                     [effective(d) for d in sorted(state["devices"].values(), key=ip_key)])
+                interval = _interval_locked()
                 payload = {
                     "last_scan": state["last_scan"],
+                    "next_scan": (state["last_scan"] + interval)
+                                 if state["last_scan"] is not None else None,
+                    "scan_interval": interval,
                     "scanning": state["scanning"],
                     "gateway_ip": state.get("gateway_ip"),
                     "count_online": sum(1 for d in devices if d["online"]),
@@ -2106,6 +2238,20 @@ class Handler(BaseHTTPRequestHandler):
                 state["positions"] = {}
                 save_state()
             self._json({"ok": True})
+        elif self.path == "/api/settings/scan-interval":
+            body = self._read_json()
+            secs = _valid_interval(body.get("seconds"))
+            if secs is None:
+                self._json({"ok": False,
+                            "error": "seconds must be an integer between 60 and 86400"}, 400)
+                return
+            with state_lock:
+                state["scan_interval"] = secs
+                save_state()
+                last = state["last_scan"]
+            self._json({"ok": True, "scan_interval": secs,
+                        "last_scan": last,
+                        "next_scan": (last + secs) if last is not None else None})
         else:
             self._json({"error": "not found"}, 404)
 

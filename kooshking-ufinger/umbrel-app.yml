@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.11"
+version: "1.0.12"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -32,7 +32,8 @@ description: >-
   requests; that is why its container runs in host network mode. It is
   read-only: it never changes any network or device setting. The subnet
   and scan interval can be adjusted in the app's docker-compose.yml
-  environment (UFINGER_SUBNET, UFINGER_SCAN_INTERVAL).
+  environment (UFINGER_SUBNET, UFINGER_SCAN_INTERVAL); the scan
+  interval can also be changed in the web UI itself.
 developer: kooshking
 website: https://github.com/kooshking123/umbrel-app-store
 dependencies: []
@@ -46,6 +47,13 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.12: The scan interval can now be changed in the web UI
+  (Devices page, next to "Scan now") and is remembered across
+  restarts; the Devices page and the network map show the last and
+  next scheduled scan times. Also fixed device names reverting to a
+  generic guess when a device goes offline: the best real discovered
+  name (hostname / page title / product) is now kept per device and
+  only ever replaced by another real discovered name.
   1.0.11: A complete neighbour-table entry now also counts as
   liveness evidence (1.0.10 only held the previous state, so a
   device already marked offline could stay stuck offline).
