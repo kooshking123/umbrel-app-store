@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.12"
+version: "1.0.13"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -47,6 +47,10 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.13: The scan-interval "Set" button now only appears once the
+  value in the "Scan every" field has actually been changed, like
+  the rest of the page's controls; it hides again if the field is
+  reverted to the current interval or once the new one is saved.
   1.0.12: The scan interval can now be changed in the web UI
   (Devices page, next to "Scan now") and is remembered across
   restarts; the Devices page and the network map show the last and

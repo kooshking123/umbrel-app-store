@@ -1570,7 +1570,7 @@ __THEME_BOOT__
   <button id="scanbtn" onclick="scanNow()">Scan now</button>
   <span class="sub"><label for="interval-min">Scan every</label>
   <input type="number" id="interval-min" min="1" max="1440" step="1" style="width:4.5em"> min
-  <button class="secondary" id="interval-apply" onclick="applyInterval()">Set</button></span>
+  <button class="secondary" id="interval-apply" style="display:none" onclick="applyInterval()">Set</button></span>
 </div>
 <div class="bar">
   <input type="text" id="f-text" placeholder="Search name, IP, MAC, vendor or location" size="34">
@@ -1595,6 +1595,7 @@ function fmt(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "-"; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
 function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
 let devices = [];
+let intervalBaselineMin = null;  // effective scan interval (minutes) the field is synced to
 let editing = -1;  // index into devices of the row being edited (-1 = none)
 let sortState = { col: "ip", dir: 1 };
 let filterState = { text: "", type: "", status: "all" };
@@ -1668,7 +1669,11 @@ async function refresh() {
   document.getElementById("scanbtn").disabled = data.scanning;
   const ivIn = document.getElementById("interval-min");
   if (ivIn && document.activeElement !== ivIn && data.scan_interval) {
-    ivIn.value = Math.round(data.scan_interval / 60);
+    // While the field is being edited (focused, or holding an unsaved
+    // value) leave the field and the Set button exactly as they are.
+    if (!intervalFieldDirty()) ivIn.value = Math.round(data.scan_interval / 60);
+    intervalBaselineMin = Math.round(data.scan_interval / 60);
+    updateIntervalApplyVisibility();
   }
   renderRows();
 }
@@ -1818,6 +1823,18 @@ async function scanNow() {
   await fetch("/api/scan", { method: "POST" });
   setTimeout(refresh, 2000);
 }
+function intervalFieldDirty() {
+  const ivIn = document.getElementById("interval-min");
+  if (!ivIn || intervalBaselineMin === null) return false;
+  const v = String(ivIn.value).trim();
+  if (v === "") return false;
+  const n = parseInt(v, 10);
+  return isNaN(n) || n !== intervalBaselineMin;
+}
+function updateIntervalApplyVisibility() {
+  const btn = document.getElementById("interval-apply");
+  if (btn) btn.style.display = intervalFieldDirty() ? "" : "none";
+}
 async function applyInterval() {
   const ivIn = document.getElementById("interval-min");
   const mins = parseInt(ivIn.value, 10);
@@ -1825,6 +1842,9 @@ async function applyInterval() {
   const r = await fetch("/api/settings/scan-interval", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seconds: mins * 60 }) });
   if (!r.ok) { alert("Could not save the scan interval"); return; }
+  intervalBaselineMin = mins;  // the saved value is the new clean baseline
+  ivIn.value = mins;
+  updateIntervalApplyVisibility();
   refresh();
 }
 document.querySelectorAll("th[data-sort]").forEach(th => {
@@ -1836,6 +1856,8 @@ document.querySelectorAll("th[data-sort]").forEach(th => {
     applySortFilter();
   });
 });
+document.getElementById("interval-min").addEventListener("input", updateIntervalApplyVisibility);
+document.getElementById("interval-min").addEventListener("change", updateIntervalApplyVisibility);
 document.getElementById("f-text").addEventListener("input", e => {
   filterState.text = e.target.value.trim().toLowerCase();
   saveViewState();
