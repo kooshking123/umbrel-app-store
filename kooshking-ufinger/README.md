@@ -33,11 +33,11 @@ History is kept in the app data folder (`devices.json`).
 
 ## Image
 
-The Umbrel app references a locally built image, `ufinger:1.0.13` (it is not
+The Umbrel app references a locally built image, `ufinger:1.0.14` (it is not
 published to a public registry). Build it on the Umbrel from this folder:
 
 ```bash
-docker build -t ufinger:1.0.13 .
+docker build -t ufinger:1.0.14 .
 ```
 
 ## Configuration (environment variables)

@@ -1163,42 +1163,51 @@ def do_scan():
                 except Exception as exc:
                     print("enrich error:", exc, flush=True)
         announced = sniffer.stop()
-        # Liveness fallback for known devices the ARP sweep missed.
-        # Sleepy WiFi devices (the ESP32 miners especially) routinely
-        # fail to answer arp-scan's broadcast probes while being
-        # perfectly alive, so one missed sweep must not mark a device
-        # offline. Evidence, strongest first: the device announced
-        # itself during this scan (sniffer); it has a complete entry
-        # in the neighbour table read before the sweep (pairings there
-        # are learned from real traffic - a device that has left stops
-        # answering ARP and its entry goes incomplete, so a complete
-        # entry means recently alive); or it answers a TCP connect on
-        # one of its known open ports. Only a device with no evidence
-        # at all accrues a miss, and it goes offline on the second
-        # consecutive miss.
+        # Liveness for known devices the ARP sweep missed. A device
+        # counts as online only on actual contact: an ARP sweep reply
+        # (it is in `enriched`) or a successful TCP connect on one of
+        # its known open ports (or 80/443). Presence evidence - the
+        # device announced itself during this scan (sniffer), or it
+        # has a complete entry in the neighbour table read before the
+        # sweep - is NOT proof of life on its own: a device stuck
+        # re-joining WiFi announces itself without ever becoming
+        # reachable, and a departed device's neighbour entry lingers
+        # complete while other hosts keep polling it. (1.0.11-1.0.13
+        # treated presence as proof and could hold such devices
+        # online indefinitely.) Presence instead buys an already-
+        # online device exactly one held scan in the merge below,
+        # which absorbs a single flaky scan for sleepy WiFi devices -
+        # the ESP32 miners routinely sleep through arp-scan sweeps -
+        # while a device that has actually left still goes offline
+        # within a few scans.
         with state_lock:
             known = {mac: (rec.get("ip"), list(rec.get("open_ports") or []),
                            rec.get("vendor", ""))
                      for mac, rec in state["devices"].items()}
+        presence = {mac for mac in known
+                    if mac not in enriched
+                    and (mac in announced or mac in neigh)}
         alive, to_probe = set(), []
         for mac in known:
             if mac in enriched:
                 continue
-            if mac in announced or mac in neigh:
-                alive.add(mac)
-            else:
-                to_probe.append(mac)
+            to_probe.append(mac)
 
         def _tcp_alive(mac):
             ip, ports = known[mac][0], known[mac][1]
             if not ip:
                 return False
-            for port in (ports or [80, 443]):
-                try:
-                    with socket.create_connection((ip, port), timeout=1.5):
-                        return True
-                except OSError:
-                    continue
+            # Two passes: a sleepy device (or one just woken by the
+            # sweep) may refuse the first connect and answer the next.
+            for attempt in range(2):
+                for port in (ports or [80, 443]):
+                    try:
+                        with socket.create_connection((ip, port), timeout=1.5):
+                            return True
+                    except OSError:
+                        continue
+                if attempt == 0:
+                    time.sleep(0.3)
             return False
 
         if to_probe:
@@ -1249,7 +1258,17 @@ def do_scan():
                 if mac in alive:
                     rec["online"] = True
                     rec["missed_scans"] = 0
+                    rec["held"] = False
                     rec["last_seen"] = now
+                elif mac in presence and rec.get("online") \
+                        and not rec.get("held"):
+                    # Presence evidence only: hold the online state
+                    # for this one scan, without refreshing last_seen
+                    # (no contact was made). The hold cannot chain -
+                    # the next scan needs actual contact, so a device
+                    # that has left goes offline on the scans that
+                    # follow instead of being held online forever.
+                    rec["held"] = True
                 else:
                     rec["missed_scans"] = rec.get("missed_scans", 0) + 1
                     if rec["missed_scans"] >= 2:

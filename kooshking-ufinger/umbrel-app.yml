@@ -2,7 +2,7 @@ manifestVersion: 1
 id: kooshking-ufinger
 category: networking
 name: uFinger
-version: "1.0.13"
+version: "1.0.14"
 tagline: Scan your local network and identify every connected device
 icon: https://raw.githubusercontent.com/kooshking123/umbrel-app-store/main/kooshking-ufinger/icon.png
 description: >-
@@ -47,6 +47,13 @@ torOnly: false
 submitter: kooshking
 submission: https://github.com/kooshking123/umbrel-app-store
 releaseNotes: >-
+  1.0.14: Fixed devices that have left the network being shown
+  online indefinitely. A device now counts as online only on actual
+  contact (an ARP sweep reply or a successful TCP connection);
+  ARP announcements and neighbour-table entries - which a device
+  stuck re-joining WiFi, or one whose address other hosts keep
+  polling, can produce without being reachable - now only hold an
+  already-online device's state for a single scan.
   1.0.13: The scan-interval "Set" button now only appears once the
   value in the "Scan every" field has actually been changed, like
   the rest of the page's controls; it hides again if the field is

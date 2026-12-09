@@ -214,7 +214,7 @@ One packaging note: the app's Docker image is **not** published to a
 public registry. Because umbreld pulls every image from a registry at
 install time, the image is served by a small registry container
 running on the Umbrel itself, and the app's compose file references
-it as `localhost:5000/ufinger:1.0.13`. On the author's Umbrel that
+it as `localhost:5000/ufinger:1.0.14`. On the author's Umbrel that
 registry (container `local-registry`, data in the
 `local-registry-data` volume) is already running with the image
 pushed, so installing from the store just works. To recreate the
@@ -224,9 +224,9 @@ image from this repository's app folder on the Umbrel:
 ```bash
 docker run -d --name local-registry --restart always -p 127.0.0.1:5000:5000 -v local-registry-data:/var/lib/registry registry:2
 cd ~/umbrel/app-stores/kooshking123-umbrel-app-store-github-32bf1c21/kooshking-ufinger
-docker build -t ufinger:1.0.13 .
-docker tag ufinger:1.0.13 localhost:5000/ufinger:1.0.13
-docker push localhost:5000/ufinger:1.0.13
+docker build -t ufinger:1.0.14 .
+docker tag ufinger:1.0.14 localhost:5000/ufinger:1.0.14
+docker push localhost:5000/ufinger:1.0.14
 ```
 
 then install (or reinstall) the app from the dashboard.
